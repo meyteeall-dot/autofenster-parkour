@@ -59,6 +59,13 @@ test('Nie Lob direkt vor einem Sturz, auch nicht auf Schienen und mit Tasten',()
   ({log,G,e}=at(16));G.press(e.t);G.step(e.t+.17);assert.ok(log.includes('judge'));assert.equal(G.combo>0,true);
   for(const dir of[0,-1]){({log,G,e}=at(8));G.press(e.t,dir);assert.ok(!log.includes('judge'));assert.equal(G.miss,1)}});
 
+test('Falsch getippt: kein Sprung ins Leere, dann ein durchgehender Fall bis zum Boden',()=>{
+  const G=makeGame(130),e=upTo(G,8);G.press(e.t);
+  for(let u=0;u<.1;u+=.01)assert.ok(G.figY(e.t+u)<e.h+.2,'springt nicht los, bevor die Richtung da ist');
+  G.settle(e.t+.1);const f=G.fig;let y=G.figY(f.t+.05);
+  for(let u=.06;u<f.T;u+=.01){const n=G.figY(f.t+u);assert.ok(n<y,'fällt ohne Stocken');y=n}
+  assert.ok(G.figY(f.t+f.T)<.05);assert.ok(G.tgt.t>f.t+f.T+.5,'Zeit zum Aufrappeln')});
+
 test('Halten: Loslassen bis 180 ms, sonst Sturz; Wegwischen wechselt die Ebene',()=>{
   const run=(d,dir)=>{const G=makeGame(130),e=upTo(G,16);G.press(e.t);assert.equal(G.hold,e);G.release(e.t+e.len+d,dir);return G};
   assert.equal(run(-.17).miss,0);assert.equal(run(-.19).miss,1);assert.equal(run(0,0).tgt.lane,0);assert.equal(run(0,1).tgt.lane,1);

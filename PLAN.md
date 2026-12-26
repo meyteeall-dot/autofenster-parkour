@@ -1,6 +1,6 @@
 # Plan
 
-Ein Kind sitzt auf der Rückbank und stellt sich draußen ein Strichmännchen vor, das Parkour macht. Das Spiel ist diese Reise. Endziel ist die leere Kassette: eigenen Song einlegen, die KI baut daraus eine Fahrt. Sie ist das Finale, nicht das Aushängeschild.
+Ein Kind sitzt auf der Rückbank und stellt sich draußen Tob vor, ein Strichmännchen, das Parkour macht. Das Spiel ist diese Reise. Endziel ist die leere Kassette: eigenen Song einlegen, die KI baut daraus eine Fahrt. Sie ist das Finale, nicht das Aushängeschild.
 
 ## Reihenfolge
 1. **Spielgefühl** (unten im Detail)

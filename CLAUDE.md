@@ -1,6 +1,6 @@
 # Autofenster-Parkour
 
-Rhythmusspiel: Ein gezeichnetes Strichmännchen macht Parkour neben dem fahrenden Auto.
+Rhythmusspiel: Tob, ein gezeichnetes Strichmännchen, macht Parkour neben dem fahrenden Auto.
 
 - `prototype/index.html`: ursprünglicher Ein-Knopf-Prototyp. Referenz fürs Spielgefühl, nicht ändern.
 - `steuerung/index.html`: Experiment mit drei Ebenen, Wischen und Tricks. Regeln und Strecke stehen im Block `<script id="rules">`, ohne Grafik und Ton.
@@ -15,6 +15,7 @@ Reihenfolge und offene Entscheidungen stehen in `PLAN.md`.
 - Bewegung hängt am Takt, nicht am Tippen: Die Figur darf nie stillstehen oder springen, dafür gibt es einen Test
 - 130, 155, 180 BPM; Fahrt = 27 m/s * BPM / 155
 - Nie Lob direkt vor einem Sturz: gewertet wird erst, wenn die Eingabe vollständig ist (gewischt oder wirklich gehalten)
+- Jeder Sturz ist dieselbe durchgehende Bewegung: kippen, aufschlagen, abprallen, abrollen, weiterrennen. Fehlte ein Wischer, zeigt ein großer Pfeil die Richtung
 - Unsaubere Treffer sieht man: zu früh = stolpern, zu spät = ausrutschen, danach fängt er sich. Perfekt bleibt sauber
 - Kamera steht während der Fahrt fest: kein Zoom, kein Wackeln, kein Mitnicken. Nur beim Tod lehnt sie sich raus
 - Sprungkurven, schrumpfender Ring, gepunktete Flugbahn, Salto bei perfekt

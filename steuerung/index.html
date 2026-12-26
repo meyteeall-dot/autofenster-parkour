@@ -45,7 +45,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #ver{position:absolute;right:max(20px,4vw);bottom:3px;z-index:1;font-size:11px;line-height:1.2;color:var(--soft)}
 #door svg{position:absolute;left:50%;top:110px;width:min(360px,80vw);transform:translateX(-50%)}
 </style>
-<div id="door"><small id="ver">v0.13 · 26.12.2026, 17:31</small><div id="hud"><div><span id="hearts" role="img" aria-label="3 von 3 Herzen"><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg></span></div><div id="bar"><i id="prog"></i></div><div><span class="num" id="combo">0</span>Serie</div></div>
+<div id="door"><small id="ver">v0.14 · 26.12.2026, 17:37</small><div id="hud"><div><span id="hearts" role="img" aria-label="3 von 3 Herzen"><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg></span></div><div id="bar"><i id="prog"></i></div><div><span class="num" id="combo">0</span>Serie</div></div>
 <svg viewBox="0 0 360 260" aria-hidden="true"><rect x="10" y="10" width="340" height="62" rx="31" fill="#141e23"/><rect x="24" y="16" width="312" height="34" rx="17" fill="#3c5059"/><circle cx="180" cy="160" r="26" fill="#141e23"/><g id="crank"><path d="M180 160L250 196" stroke="#4d646e" stroke-width="16" stroke-linecap="round"/><circle cx="250" cy="196" r="17" fill="#0d1417"/><circle cx="247" cy="192" r="11" fill="#5f7883"/></g><circle cx="180" cy="160" r="13" fill="#5f7883"/></svg></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script id="rules">
@@ -62,7 +62,7 @@ const TRACK=[[4,1,'hay'],[6,1,'hay'],[8,1,'sign'],[10,2,'tree'],[12,2,'tree'],[1
 [55,2,'wire',4],[55,0,'rail',2],[58,0,'van'],[59,0,'bin'],[60,0,'bin'],[58,1,'sign'],[59,1,'hay'],[60,1,'sign'],
 [61,2,'tree'],[62,2,'tree'],[63,2,'tree'],[62,0,'van'],[63,0,'bin'],[62,1,'hay'],[63,1,'sign'],
 [65,2,'wire',5],[65,0,'rail',4],[71,0,'van'],[72,1,'hay'],[72,2,'tree'],[74,1,'stop']];
-const HIGH={bin:1.35,hay:1.7,sign:3,tree:4.7,rail:1,wire:6.6,van:2.4,stop:2.8},LANE_Z=[-5.6,-8.3,-12];
+const HIGH={bin:1.35,hay:1.7,sign:3,tree:4.7,rail:1,wire:6.6,van:2.4,stop:2.8},LANE_Z=[-5.6,-8.3,-12],FREE=-7,FALL=36,ROLL=.45; // FREE: Streifen ohne Dinge, dort landet er beim Sturz
 const TRICKS={up:'Backflip',down:'Frontflip',left:'Superman',right:'Schraube'};
 const sag=(e,t)=>e.k==='wire'?1.1*Math.sin(Math.PI*Math.min(1,Math.max(0,(t-e.t)/e.len))):0;
 const arc=(y,h,d,p)=>y+(h-y)*p+4*(.7+1.3*d)*p*(1-p);
@@ -70,7 +70,7 @@ const arc=(y,h,d,p)=>y+(h-y)*p+4*(.7+1.3*d)*p*(1-p);
 function makeGame(bpm,on=()=>{}){
   const B=60/bpm,spots=TRACK.map(([b,lane,k,l=0])=>({b,lane,k,end:b+l,t:b*B,len:l*B,h:HIGH[k],z:LANE_Z[lane]})).sort((a,b)=>a.t-b.t);
   const G={B,spots,hearts:3,heal:0,dead:false,combo:0,best:0,perf:0,okay:0,miss:0,tricks:0,offs:[],tgt:spots[0],hold:null,pend:null,trick:null,bank:0,dive:false,
-    buf:null,due:null,fig:{m:'down',t:0,y:0,z:-7,rag:0,to:spots[0],end:spots[0].t}};
+    buf:null,due:null,fig:{m:'down',t:0,y:0,z:-7,to:spots[0],end:spots[0].t}};
   const EARLY=Math.min(.25,.6*B);
   // Ziel in Richtung dir (1 hoch, 0 bleiben, -1 runter), von Spot s aus
   const option=G.option=(s,dir)=>{for(let l=s.lane+dir;l>=0&&l<3;l+=dir){const o=spots.find(e=>e.lane===l&&e.b>=s.end+1&&e.b<=s.end+REACH);if(o||!dir)return o}};
@@ -81,16 +81,20 @@ function makeGame(bpm,on=()=>{}){
   // --- Bewegung: Jede Bahn hängt am Takt, nicht am Tippen. Wer ungenau tippt, wird weich auf die Bahn gezogen statt zu springen.
   // f.prev = vorige Bahn, gilt bis zum Taktschlag, wenn zu früh getippt wurde. f.off = Abweichung, die wie eine Feder ausklingt.
   const cur=G.cur=now=>{let f=G.fig;while(f.prev&&now<f.t)f=f.prev;return f};
-  const downTimes=G.downTimes=f=>{const r=f.t+Math.min(f.rag,(f.end-f.t)*.7);return[r,Math.max(r,f.end-.5)]};
+  // Sturz: fallen (f.T Sekunden), einmal abprallen, abrollen (ROLL), weiterrennen
+  const downTimes=G.downTimes=f=>{const r=f.T?f.t+f.T+ROLL:f.t;return[r,Math.max(r,f.end-.5)]};
   function baseY(f,now){const h=f.to?f.to.h:0,late=Math.max(0,now-f.end),drop=12*late*late; // verpasst: er fällt weiter, statt in der Luft zu stehen
     if(f.m==='slide')return f.e.h-sag(f.e,now)-drop;
+    if(f.wait){const u=now-f.t;return f.y+3*u-FALL/2*u*u} // Richtung fehlt noch: nur ein kleiner Hüpfer
     if(f.m==='jump'){const d=f.end-f.t;return now>=f.end?h-drop:arc(f.y,h,d,(now-f.t)/d)}
     const[r,j]=downTimes(f);
-    if(f.rag&&now<r){const p=(now-f.t)/(r-f.t);if(p<.55)return f.y*(1-(p/.55)**2);const q=p<.8?(p-.55)/.25:(p-.8)/.2;return(p<.8?.45:.15)*4*q*(1-q)}
+    if(now<r){const u=now-f.t,q=(u-f.T)/.28;return u<f.T?Math.max(0,f.y+f.vy*u-FALL/2*u*u):q<1?.5*4*q*(1-q):0}
     if(now<j||!f.to)return 0;
     if(now>=f.end)return h-drop;
     const p=(now-j)/(f.end-j);return h*p+4*1.1*p*(1-p)}
-  function baseZ(f,now){if(f.m==='slide'||!f.to)return f.z;const a=f.m==='jump'?f.t:downTimes(f)[1];
+  function baseZ(f,now){if(f.T){const u=Math.min(1,Math.max(0,(now-f.t)/f.T)),z=f.z+(FREE-f.z)*u*u*(3-2*u),j=downTimes(f)[1];
+      return f.to&&now>j?z+(f.to.z-z)*Math.min(1,(now-j)/Math.max(.05,f.end-j)):z}
+    if(f.m==='slide'||f.wait||!f.to)return f.z;const a=f.m==='jump'?f.t:downTimes(f)[1];
     return f.z+(f.to.z-f.z)*Math.min(1,Math.max(0,(now-a)/Math.max(.05,f.end-a)))}
   const spring=(x,v,t)=>(x+(v+17*x)*t)*Math.exp(-17*t);
   const Y=G.figY=now=>{const f=cur(now),o=f.off;return Math.max(0,baseY(f,now)+(o?spring(o.y,o.vy,now-o.t):0))};
@@ -106,11 +110,11 @@ function makeGame(bpm,on=()=>{}){
     bend(now,()=>{const p=cur(now);p.prev=null;G.fig={m:'jump',t,y:s.h,z:s.z,flip,slop:G.slop,hit:Math.max(now,t),prev:now<t?p:null};goTo(any.length?option(s,any[0]):null)});
     if(!any.length)return;
     if(dir===undefined)G.pend={s,t:now};else aim(now,s,dir)}
-  function aim(now,s,dir){const o=option(s,dir)||option(s,0);if(!o)return fail(now,dir?'Da ist nichts':'Hier musst du wischen');
-    if(o!==G.tgt)bend(now,()=>goTo(o));if(o.lane!==s.lane){G.dive=dir<0;on('steer',dir)}}
-  function fail(now,why){const y=Y(now),z=Z(now),last=G.hold?G.hold.t+G.hold.len:G.pend?G.pend.t:G.tgt?.t??now;
+  function aim(now,s,dir){const o=option(s,dir)||option(s,0);if(!o)return fail(now,dir?'Falsche Richtung!':'Wischen!',s);
+    if(o!==G.tgt||G.fig.wait)bend(now,()=>{G.fig.wait=false;goTo(o)});if(o.lane!==s.lane){G.dive=dir<0;on('steer',dir)}}
+  function fail(now,why,s){const y=Y(now),z=Z(now),vy=Math.min(3,Math.max(-14,(y-Y(now-.004))/.004)),T=Math.max(.16,(vy+Math.sqrt(vy*vy+2*FALL*y))/FALL),last=G.hold?G.hold.t+G.hold.len:G.pend?G.pend.t:G.tgt?.t??now;
     G.miss++;G.combo=0;G.heal=0;G.hearts--;G.hold=G.pend=G.trick=G.buf=G.due=null;G.bank=0;G.dive=false;
-    bend(now,()=>{G.fig={m:'down',t:now,y,z,rag:.7};goTo(spots.find(e=>e.t>last&&e.t>=now+1))});on('fail',why);
+    bend(now,()=>{G.fig={m:'down',t:now,y,z,vy,T};goTo(spots.find(e=>e.t>last&&e.t>=now+T+ROLL+.3))});on('fail',why,s?dirs(s):[]);
     if(!G.hearts){G.dead=true;G.tgt=null;on('dead',y,z)}}
 
   // Liefert 'land' (Taktschlag), 'air' (Geste in der Luft) oder null
@@ -127,15 +131,15 @@ function makeGame(bpm,on=()=>{}){
         if(G.heal>=3){G.heal=0;G.hearts++;on('heart')}}
       if(dive)on('stomp');return p};
     // Muss hier gewischt werden, gibt es erst mit dem Wischer eine Wertung. Sonst käme "Perfekt" direkt vor dem Sturz
-    if(!e.len&&dir===undefined&&dirs(e).length&&!option(e,0)){G.slop=0;launch(now,false,e);G.pend.rate=rate;return'land'}
-    if(dir!==undefined&&noWay(e,dir))return fail(now,dir?'Falsche Richtung':'Hier musst du wischen'),null;
+    if(!e.len&&dir===undefined&&dirs(e).length&&!option(e,0)){G.slop=0;launch(now,false,e);bend(now,()=>{G.fig.wait=true});G.pend.rate=rate;return'land'}
+    if(dir!==undefined&&noWay(e,dir))return fail(now,dir?'Falsche Richtung!':'Wischen!',e),null;
     // Schiene: gelobt wird erst, wenn wirklich gehalten wird. Kurz antippen ist sonst "Perfekt" und gleich darauf ein Sturz
     let p=false;if(e.len){G.slop=slopOf(d);G.due={t:now+.16,rate};on('grab',d)}else p=rate();
     if(e.len){G.hold=e;G.trick=null;G.bank=0;G.dive=false;
       bend(now,()=>{const f=cur(now);f.prev=null;G.fig={m:'slide',slop:G.slop,hit:Math.max(now,e.t),e,t:e.t,end:e.t+e.len,y:e.h,z:e.z,prev:now<e.t?f:null}})}
     else launch(now,p,e,dir);return'land'};
-  G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung');const rate=G.pend.rate;G.pend=null;if(rate){G.fig.flip=rate();G.fig.slop=G.slop;G.fig.hit=Math.max(now,G.fig.t)}aim(now,s,dir)};
-  G.settle=now=>{if(!G.pend)return;if(!option(G.pend.s,0))return fail(now,'Hier musst du wischen');G.pend=null};
+  G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung!',s);const rate=G.pend.rate;G.pend=null;if(rate){G.fig.flip=rate();G.fig.slop=G.slop;G.fig.hit=Math.max(now,G.fig.t)}aim(now,s,dir)};
+  G.settle=now=>{if(!G.pend)return;if(!option(G.pend.s,0))return fail(now,'Wischen!',G.pend.s);G.pend=null};
   // Wischen: direkt nach dem Taktschlag lenken, kurz davor vormerken, sonst Trick
   G.swipe=(now,k)=>{const dir=k==='up'?1:k==='down'?-1:0;
     if(G.pend)return dir?G.steer(now,dir):G.settle(now);
@@ -143,7 +147,7 @@ function makeGame(bpm,on=()=>{}){
   // Finger weg, bevor die Schiene da war
   G.lift=()=>{if(G.buf&&G.tgt?.len)G.buf=null};
   G.release=(now,dir=0)=>{const e=G.hold;if(!e)return;const d=now-e.t-e.len;on('touch');if(d<-REL)return fail(now,'Zu früh losgelassen');G.due?.rate();G.due=null;
-    if(dirs(e).length&&!option(e,dir)&&!option(e,0))return fail(now,dir?'Falsche Richtung':'Hier musst du wischen');launch(now,judge(d),e,dir)};
+    if(dirs(e).length&&!option(e,dir)&&!option(e,0))return fail(now,dir?'Falsche Richtung!':'Wischen!',e);launch(now,judge(d),e,dir)};
   G.doTrick=(now,k)=>{if(G.fig.m!=='jump'||!G.tgt||G.pend||G.trick&&now<G.trick.end)return;G.bank++;G.trick={k,name:TRICKS[k],t:now,end:now+.75*B};on('trick',k)};
   // auto(spot, Richtungen) wählt beim Autopiloten den Weg
   G.step=(now,auto)=>{
@@ -172,14 +176,14 @@ function say(s,c){if(mode!=='demo')words.push({s,c,t:clk})}
 function puff(n,delay=0,x=0){for(let i=0;i<n;i++)dust.push({x,t:clk+delay,a:i*.55,s:40+i*9%60})}
 function on(type,a,b){
   if(type==='judge'){say(a?'Perfekt':b<0?'Zu früh!':'Zu spät!',a?'#fff':b<0?'#ffd34d':'#b9a5ff');if(!G.hold){tick(a);if(!a)slip(b)}}
-  if(type==='touch')words=[];
+  if(type==='touch')words=words.filter(w=>w.long);
   if(type==='grab'){tick(false);if(Math.abs(a)>PERF)slip(a)}
   if(type==='bank')say(a+'!','#ffd34d');
   if(type==='heart'){say('Herz zurück!','#ff5a4d');if(mode==='play')[660,880,1320].forEach((f,i)=>tone(f,ac.currentTime+i*.08,.2,.16,'sine'))}
   if(type==='trick')whoosh(700,2400);
   if(type==='steer'){whoosh(a>0?300:1200,a>0?1500:200)}
   if(type==='stomp'){puff(8);thud()}
-  if(type==='fail'){say(a,'#ff6a4d');hurt=clk;thud();puff(12,.25)}
+  if(type==='fail'){words.push({s:a,c:'#ff6a4d',t:clk,need:b,long:1});hurt=clk;if(G.hearts){tumbleSound(G.fig.T);puff(14,G.fig.T)}else{thud();puff(12,.25)}}
   if(type==='dead'&&mode==='play')die(a,b);
   hud()}
 const ptrs=new Map();let owner=null;
@@ -192,6 +196,8 @@ function tone(f,t,d,v,type='triangle',f2){const o=ac.createOscillator(),a=ac.cre
 function hiss(t,d,v,f){const s=ac.createBufferSource(),q=ac.createBiquadFilter(),a=ac.createGain();s.buffer=noise;q.type='highpass';q.frequency.value=f;a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(q).connect(a).connect(out);s.start(t);s.stop(t+d)}
 function tick(p){if(mode==='play')tone(p?1320:880,ac.currentTime,.09,.16,'sine')}
 function thud(){if(mode==='play'||mode==='dead'){tone(150,ac.currentTime,.3,.6,'sine',38);hiss(ac.currentTime,.2,.25,400)}}
+// Sturz: Pfeifen, das genau bis zum Aufprall fällt
+function tumbleSound(T){if(mode!=='play')return;const t=ac.currentTime;tone(880,t,T,.13,'sine',180);tone(150,t+T,.3,.6,'sine',38);hiss(t+T,.2,.25,400);tone(110,t+T+.28,.12,.3,'sine',60)}
 // Stolpern: zwei dumpfe Tapser. Ausrutschen: Ton rutscht ab
 function slip(d){if(mode!=='play')return;const t=ac.currentTime;if(d<0){tone(300,t,.07,.3,'triangle',180);tone(260,t+.1,.08,.3,'triangle',140)}else tone(950,t,.26,.14,'sine',220)}
 function whoosh(a,b){if(mode==='play')tone(a,ac.currentTime,.16,.12,'sine',b)}
@@ -367,7 +373,7 @@ function wobble(p,rot,f,now){const len=wobbleLen(f),u=(now-f.hit)/len,sway=len<.
 let shown={p:null,rot:0},seam={key:'',t:0,p:null,rot:0};
 function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y)/2;sketch(o.map(q=>[(q.x-x)/U,(y-q.y)/U-28]),0,1);const far=1+Math.max(0,EYE[0]-x)/30;place(x,y+.18*MAN*far,body.z);paper.scale.setScalar(far); // weit weg etwas größer, sonst sieht man ihn nicht liegen
     return[Math.max(0,y-.5*MAN),body.z]}
-  const y=G.figY(now),z=G.figZ(now),fig=G.cur(now),n=fig.to,end=fig.end;let p,rot=0,sx=1,sy=1,phase='';
+  const y=G.figY(now),z=G.figZ(now),fig=G.cur(now),n=fig.to,end=fig.end;let p,rot=0,sx=1,sy=1,low=0,phase='';
   if(fig.m==='slide'){p=P.slide;rot=Math.sin(now*9)*.05;[p,rot]=wobble(p,rot,fig,now)}
   else if(fig.m==='jump'){const k=Math.min(1,(now-fig.t)/(end-fig.t)),q=(now-fig.t)/.14;if(q<1&&q>0&&!fig.slop)sy=1-.18*Math.sin(Math.PI*q); // kurz einfedern
     if(!n&&k>=1){p=runPose(now);phase='run'}else{p=mix(P.open,P.tuck,Math.sin(Math.PI*k));if(fig.flip){const e=Math.min(1,k/.75);rot=TAU*e*e*(3-2*e)}}
@@ -376,12 +382,16 @@ function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y
     if(u>=0&&u<1){const w=Math.sin(Math.PI*u),e=u*u*(3-2*u);if(t.k==='up'){rot-=TAU*2*e;p=mix(p,P.tuck,w)}if(t.k==='down'){rot+=TAU*2*e;p=mix(p,P.tuck,w)}
       if(t.k==='right'){sx=Math.cos(TAU*2*e);p=mix(p,P.fly,w)}if(t.k==='left'){p=mix(p,P.fly,w);rot+=1.45*w}}}
   else{const[r,j]=G.downTimes(fig),run=now<j||!n;
-    if(fig.rag&&now<r){phase='fall';const k=Math.max(0,(now-fig.t)/(r-fig.t)),w=1-k;p=P.open.map(([a,b],i)=>[a+(i>2?8*w*Math.sin(now*15+i*2):0),b+(i>2?8*w*Math.cos(now*13+i):0)]);rot=TAU*(1-(1-k)**2)}
+    if(now<r){phase='fall';const u=now-fig.t,T=fig.T,k=Math.min(1,u/T),q=Math.max(0,(u-T)/(r-fig.t-T)),hit=1.75+(T>.45?TAU:0);
+      const flail=P.trip.map(([a,b],i)=>i>6?[a+7*Math.cos(now*16+i*1.6),b+7*Math.sin(now*16+i*1.6)]:i>2?[a+4*Math.sin(now*16+i*2),b]:[a,b]);
+      if(k<1){p=flail;rot=hit*k*(.55+.45*k)} // dreht sich nach vorn, bis er flach aufschlägt
+      else{const up=Math.min(1,Math.max(0,(q-.6)/.4));p=mix(mix(flail,P.tuck,Math.min(1,q*5)),runPose(now),up*up*(3-2*up));rot=hit+(TAU-1.75)*(1-(1-q)**2);sy=1-.35*Math.sin(Math.PI*Math.min(1,q/.25))}
+      low=(1-Math.abs(Math.cos(rot)))*17*U*(k<1?k**3:Math.min(1,(1-q)*3))}
     else{phase=run?'run':'hop';p=run?runPose(now):P.open}}
   // Haltungswechsel überblenden statt umschalten
   const key=fig.m+fig.t+phase;if(key!==seam.key)seam={key,t:now,p:shown.p,rot:shown.rot-rot-TAU*Math.round((shown.rot-rot)/TAU)};
   const w=seam.p?Math.exp(-Math.max(0,now-seam.t)*20):0;if(w>.01){p=mix(p,seam.p,w);rot+=seam.rot*w}shown={p,rot};
-  paper.scale.setScalar(1);sketch(p,rot,sx,sy);place(0,y+28*U+.06,z);return[y,z]}
+  paper.scale.setScalar(1);sketch(p,rot,sx,sy);place(0,y+28*U+.06-low,z);return[y,z]}
 function sketch(p,rot,sx,sy=1){const k=PX/112;mg.setTransform(1,0,0,1,0,0);mg.clearRect(0,0,PX,PX);mg.lineCap=mg.lineJoin='round';mg.translate(PX/2,PX/2);mg.scale(k,k);mg.translate(0,28*(1-sy));mg.rotate(rot);mg.scale(Math.abs(sx)<.12?.12:sx,sy);mg.translate(0,28);
   const[h,a,b,...q]=p,pen=(c,w)=>{line(mg,c,w,a,b);for(let i=0;i<4;i++)line(mg,c,w,i<2?b:a,q[i*2],q[i*2+1]);mg.beginPath();mg.arc(h[0],h[1]-3,10,0,TAU);mg.stroke()};
   pen('#17262d',12);pen('#fff',6.5);tex.needsUpdate=true}
@@ -406,7 +416,7 @@ function draw(){if(!W||!gl)return;
   if(!body)trail.push({t:clk,y:y+1.1*MAN,z,c:G.fig.m==='jump'&&G.tgt?dirColor(Math.sign(G.tgt.z<G.fig.z-.5?1:G.tgt.z>G.fig.z+.5?-1:0)):'#fff'});trail=trail.filter(q=>clk-q.t<.3);
   for(let i=1;i<trail.length;i++){const a=trail[i-1],b=trail[i],p=at((a.t-clk)*V*.35,a.y,a.z),q=at((b.t-clk)*V*.35,b.y,b.z);if(p&&q){g.globalAlpha=.6*i/trail.length;line(g,b.c,7*i/trail.length,p,q)}}g.globalAlpha=1;
   // Gedachte Flugbahn bis zum nächsten Punkt
-  const n=G.tgt;if(n&&!G.hold)for(let t=Math.ceil((clk+.06)/.05)*.05;t<n.t;t+=.05){const q=at((t-clk)*V,G.figY(t)+.1,G.figZ(t));if(q)disc('#ffffffb0',q[0],q[1],3)}
+  const n=G.tgt;if(n&&!G.hold&&!G.fig.wait)for(let t=Math.ceil((clk+.06)/.05)*.05;t<n.t;t+=.05){const q=at((t-clk)*V,G.figY(t)+.1,G.figZ(t));if(q)disc('#ffffffb0',q[0],q[1],3)}
   // Danach: die möglichen Wege als farbige Bahnen, hellblau = hoch wischen, rosa = runter wischen
   const s=G.pend?.s||G.hold||n,go=s?s.t+s.len:0;
   if(s&&go-clk<4*B)for(const dir of G.dirs(s)){const o=G.option(s,dir),len=o.t-go;if(o===n)continue;
@@ -433,8 +443,10 @@ function draw(){if(!W||!gl)return;
   dust=dust.filter(d=>clk-d.t<.6);for(const d of dust){const k=(clk-d.t)/.6,q=k>0&&at(d.x+Math.cos(d.a)*d.s*k*.03-(body?V*(clk-d.t):k*3),.1+Math.abs(Math.sin(d.a))*d.s*k*.025,z);if(q)disc('#eadbb8',...q,(9*(1-k)+1)*(body?Math.min(.8,6/Math.abs(d.x-V*(clk-d.t)-EYE[0])):1))}
   // Roter Rand: das war ein Sturz und kein Ruckler
   const hu=(clk-hurt)/.5;if(hu>=0&&hu<1){const q=g.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.65);q.addColorStop(0,'#ff3b2b00');q.addColorStop(1,'#ff3b2b');g.globalAlpha=.55*(1-hu);g.fillStyle=q;g.fillRect(0,0,W,H);g.globalAlpha=1}
-  words=words.filter(w=>clk-w.t<Math.min(.7,1.4*B));const w=words.at(-1),me=at(body?body.pts[2].x:0,y+2.7*MAN+.3,z);
-  if(w&&me)label(w.s,me[0],Math.max(48,me[1]-(clk-w.t)*36),w.c,38);
+  words=words.filter(w=>clk-w.t<(w.long?1.1:Math.min(.7,1.4*B)));const w=words.at(-1),me=at(body?body.pts[2].x:0,y+2.7*MAN+.3,z);
+  if(w&&me){const wy=w.long?Math.max(120,Math.min(me[1],H*.45)):Math.max(48,me[1]-(clk-w.t)*36);label(w.s,me[0],wy,w.c,w.long?46:38);
+    // Welcher Wischer gefehlt hat: großer Pfeil in der richtigen Richtung
+    (w.need||[]).forEach((d,i,l)=>chevron(Math.max(60,me[0])+(i-(l.length-1)/2)*60,wy-62-d*10*Math.sin(Math.min(1,(clk-w.t)*2.5)*Math.PI),d,26,dirColor(d)))}
   if(mode==='play'&&clk<4*B)label(Math.max(1,Math.min(4,4-Math.floor(clk/B))),W/2,H*.32,'#fff',110);
   const p=body?body.at:mode==='demo'?0:Math.min(1,Math.max(0,clk/LAST));$('prog').style.transform=`scaleX(${p})`;$('crank').setAttribute('transform',`rotate(${p*1080} 180 160)`)}
 let slow=0,shadows=true;

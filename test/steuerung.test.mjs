@@ -31,6 +31,10 @@ test('Figur steht nie in der Luft still und springt nie, egal wie ungenau getipp
       if(t>1)assert.ok(v<50,`Sprung bei ${t}: ${v} m/s`);
       if(t>1&&G.cur(t).m==='jump'&&y>.3)assert.ok(v>0,`steht still bei ${t}`);y0=y;z0=z}}});
 
+test('Zu früh und zu spät sind unterscheidbar, perfekt ist sauber',()=>{
+  for(const[d,slop]of[[-.1,-1],[.1,1],[.03,0]]){let G=makeGame(130);G.press(G.tgt.t+d,0);assert.equal(G.fig.slop,slop);
+    G=makeGame(130);const e=upTo(G,16);G.press(e.t+d);assert.equal(G.fig.slop,slop);G.release(e.t+e.len+d,0);assert.equal(G.fig.slop,slop)}});
+
 test('Wischen kurz nach dem Tippen lenkt um, die Figur springt dabei nicht',()=>{
   const G=makeGame(130),e=upTo(G,8);assert.deepEqual(G.dirs(e),[1]);
   G.press(e.t);const now=e.t+.09,y=G.figY(now),z=G.figZ(now);G.steer(now,1);

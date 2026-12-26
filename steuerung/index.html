@@ -75,7 +75,8 @@ function makeGame(bpm,on=()=>{}){
   const option=G.option=(s,dir)=>{for(let l=s.lane+dir;l>=0&&l<3;l+=dir){const o=spots.find(e=>e.lane===l&&e.b>=s.end+1&&e.b<=s.end+REACH);if(o||!dir)return o}};
   const dirs=G.dirs=s=>[0,1,-1].filter(d=>option(s,d));
 
-  function judge(d,early){const p=Math.abs(d)<=PERF;p?G.perf++:G.okay++;G.combo++;G.best=Math.max(G.best,G.combo);if(!early)G.offs.push(d);on('judge',p,d);return p}
+  function judge(d,early){const p=Math.abs(d)<=PERF;G.slop=p?0:Math.sign(d); // -1 zu früh: stolpern, 1 zu spät: ausrutschen
+    p?G.perf++:G.okay++;G.combo++;G.best=Math.max(G.best,G.combo);if(!early)G.offs.push(d);on('judge',p,d);return p}
   // --- Bewegung: Jede Bahn hängt am Takt, nicht am Tippen. Wer ungenau tippt, wird weich auf die Bahn gezogen statt zu springen.
   // f.prev = vorige Bahn, gilt bis zum Taktschlag, wenn zu früh getippt wurde. f.off = Abweichung, die wie eine Feder ausklingt.
   const cur=G.cur=now=>{let f=G.fig;while(f.prev&&now<f.t)f=f.prev;return f};
@@ -101,7 +102,7 @@ function makeGame(bpm,on=()=>{}){
 
   // dir undefined: Finger ist gerade erst unten, die Richtung kommt vielleicht noch (steer oder settle)
   function launch(now,flip,s,dir){const any=dirs(s),t=s.t+s.len;G.hold=G.trick=null;G.bank=0;G.dive=false;
-    bend(now,()=>{const p=cur(now);p.prev=null;G.fig={m:'jump',t,y:s.h,z:s.z,flip,prev:now<t?p:null};goTo(any.length?option(s,any[0]):null)});
+    bend(now,()=>{const p=cur(now);p.prev=null;G.fig={m:'jump',t,y:s.h,z:s.z,flip,slop:G.slop,prev:now<t?p:null};goTo(any.length?option(s,any[0]):null)});
     if(!any.length)return;
     if(dir===undefined)G.pend={s,t:now};else aim(now,s,dir)}
   function aim(now,s,dir){const o=option(s,dir)||option(s,0);if(!o)return fail(now,dir?'Da ist nichts':'Hier musst du wischen');
@@ -124,7 +125,7 @@ function makeGame(bpm,on=()=>{}){
       if(G.heal>=3){G.heal=0;G.hearts++;on('heart')}}
     if(dive)on('stomp');
     if(e.len){G.hold=e;G.trick=null;G.bank=0;G.dive=false;
-      bend(now,()=>{const f=cur(now);f.prev=null;G.fig={m:'slide',e,t:e.t,end:e.t+e.len,y:e.h,z:e.z,prev:now<e.t?f:null}})}
+      bend(now,()=>{const f=cur(now);f.prev=null;G.fig={m:'slide',slop:G.slop,e,t:e.t,end:e.t+e.len,y:e.h,z:e.z,prev:now<e.t?f:null}})}
     else launch(now,p,e,dir);return'land'};
   G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung');G.pend=null;aim(now,s,dir)};
   G.settle=now=>{if(!G.pend)return;if(!option(G.pend.s,0))return fail(now,'Hier musst du wischen');G.pend=null};
@@ -161,7 +162,7 @@ function hud(){if(mode==='demo')return;$('combo').textContent=G.combo;const h=$(
 function say(s,c){if(mode!=='demo')words.push({s,c,t:clk})}
 function puff(n,delay=0,x=0){for(let i=0;i<n;i++)dust.push({x,t:clk+delay,a:i*.55,s:40+i*9%60})}
 function on(type,a,b){
-  if(type==='judge'){say(a?'Perfekt':b<0?'Bisschen früh':'Bisschen spät',a?'#fff':'#ffd9a8');tick(a)}
+  if(type==='judge'){say(a?'Perfekt':b<0?'Zu früh!':'Zu spät!',a?'#fff':b<0?'#ffd34d':'#b9a5ff');tick(a);if(!a)slip(b)}
   if(type==='bank')say(a+'!','#ffd34d');
   if(type==='heart'){say('Herz zurück!','#ff5a4d');if(mode==='play')[660,880,1320].forEach((f,i)=>tone(f,ac.currentTime+i*.08,.2,.16,'sine'))}
   if(type==='trick')whoosh(700,2400);
@@ -180,6 +181,8 @@ function tone(f,t,d,v,type='triangle',f2){const o=ac.createOscillator(),a=ac.cre
 function hiss(t,d,v,f){const s=ac.createBufferSource(),q=ac.createBiquadFilter(),a=ac.createGain();s.buffer=noise;q.type='highpass';q.frequency.value=f;a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(q).connect(a).connect(out);s.start(t);s.stop(t+d)}
 function tick(p){if(mode==='play')tone(p?1320:880,ac.currentTime,.09,.16,'sine')}
 function thud(){if(mode==='play'||mode==='dead'){tone(150,ac.currentTime,.3,.6,'sine',38);hiss(ac.currentTime,.2,.25,400)}}
+// Stolpern: zwei dumpfe Tapser. Ausrutschen: Ton rutscht ab
+function slip(d){if(mode!=='play')return;const t=ac.currentTime;if(d<0){tone(300,t,.07,.3,'triangle',180);tone(260,t+.1,.08,.3,'triangle',140)}else tone(950,t,.26,.14,'sine',220)}
 function whoosh(a,b){if(mode==='play')tone(a,ac.currentTime,.16,.12,'sine',b)}
 function music(){ // plant immer 0,25 s voraus, in Achteln
   while(t0+beat16*B/2<ac.currentTime+.25&&beat16<=152){const s=beat16++,b=s/2,t=t0+b*B,c=CH[Math.floor(b/4)%4];
@@ -337,17 +340,25 @@ const v3=new T.Vector3(),at=(x,y,z)=>{v3.set(x,y,z).project(cam);return v3.z<1?[
 // Posen: Kopf, Hals, Hüfte, dann Bein, Bein, Arm, Arm (je Gelenk + Ende). Füße bei 0,0
 const P={open:[[9,-58],[5,-46],[-2,-25],[-14,-20],[-26,-10],[13,-22],[22,-8],[-8,-50],[-19,-59],[17,-42],[27,-53]],
 tuck:[[9,-50],[4,-40],[-5,-22],[9,-27],[3,-12],[13,-24],[8,-9],[10,-30],[16,-22],[13,-32],[19,-24]],
+trip:[[17,-48],[10,-40],[-4,-25],[8,-15],[2,-2],[-15,-22],[-27,-29],[20,-34],[30,-27],[2,-51],[-3,-64]],
+skid:[[-17,-42],[-10,-33],[0,-15],[13,-22],[26,-31],[13,-11],[28,-14],[-21,-25],[-30,-13],[-3,-47],[6,-57]],
 fly:[[0,-60],[0,-46],[0,-24],[-3,-12],[-5,0],[3,-12],[2,0],[5,-58],[7,-72],[-6,-38],[-9,-26]],
 slide:[[-9,-48],[-7,-36],[-6,-17],[8,-19],[15,0],[-15,-12],[-9,0],[-19,-40],[-31,-47],[6,-38],[18,-45]]};
 const mix=(a,b,k)=>a.map((p,i)=>[p[0]+(b[i][0]-p[0])*k,p[1]+(b[i][1]-p[1])*k]);
 function runPose(t){const s=Math.sin(t*17),c=Math.cos(t*17),leg=k=>[[4+k*10,-14],[k*17-2,Math.min(0,-6+k*7)]],arm=k=>[[2+k*9,-36],[8+k*13,-32-k*5]];return[[8,-58],[5,-46],[0,-25],...leg(s),...leg(-s),...arm(-c),...arm(c)]}
+// Unsauberer Treffer: zu früh stolpert er nach vorn, zu spät rutschen ihm die Füße weg. Danach strampelt er sich wieder ein
+function wobble(p,rot,f,now,len){const u=(now-f.t)/len;if(!f.slop||u<=0||u>=1)return[p,rot];
+  const w=Math.min(1,u/.12,(1-u)/.4),late=f.slop>0,a=u*len*26,q=mix(p,late?P.skid:P.trip,w).map(([x,y],i)=>i>6?[x+8*w*Math.cos(a+i*1.6),y+8*w*Math.sin(a+i*1.6)]:i>2?[x+4*w*Math.sin(a+i*2),y]:[x,y]);
+  const run=Math.sin(Math.PI*Math.min(1,Math.max(0,(u-.5)/.5)));
+  return[mix(q,runPose(now*1.6),run*.8),rot+w*(late?-.75-.35*Math.sin(u*13):.5+.4*Math.sin(u*13))]}
 let shown={p:null,rot:0},seam={key:'',t:0,p:null,rot:0};
 function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y)/2;sketch(o.map(q=>[(q.x-x)/U,(y-q.y)/U-28]),0,1);const far=1+Math.max(0,EYE[0]-x)/30;place(x,y+.18*MAN*far,body.z);paper.scale.setScalar(far); // weit weg etwas größer, sonst sieht man ihn nicht liegen
     return[Math.max(0,y-.5*MAN),body.z]}
   const y=G.figY(now),z=G.figZ(now),fig=G.cur(now),n=fig.to,end=fig.end;let p,rot=0,sx=1,sy=1,phase='';
-  if(fig.m==='slide'){p=P.slide;rot=Math.sin(now*9)*.05}
-  else if(fig.m==='jump'){const k=Math.min(1,(now-fig.t)/(end-fig.t)),q=(now-fig.t)/.14;if(q<1)sy=1-.25*Math.sin(Math.PI*q); // kurz einfedern
+  if(fig.m==='slide'){p=P.slide;rot=Math.sin(now*9)*.05;[p,rot]=wobble(p,rot,fig,now,Math.min(.6,(end-fig.t)*.85))}
+  else if(fig.m==='jump'){const k=Math.min(1,(now-fig.t)/(end-fig.t)),q=(now-fig.t)/.14;if(q<1&&q>0&&!fig.slop)sy=1-.18*Math.sin(Math.PI*q); // kurz einfedern
     if(!n&&k>=1){p=runPose(now);phase='run'}else{p=mix(P.open,P.tuck,Math.sin(Math.PI*k));if(fig.flip)rot=TAU*k*k*(3-2*k)}
+    if(!G.trick)[p,rot]=wobble(p,rot,fig,now,Math.min(.6,(end-fig.t)*.85));
     const t=G.trick,u=t?(now-t.t)/(t.end-t.t):1;
     if(u>=0&&u<1){const w=Math.sin(Math.PI*u),e=u*u*(3-2*u);if(t.k==='up'){rot-=TAU*2*e;p=mix(p,P.tuck,w)}if(t.k==='down'){rot+=TAU*2*e;p=mix(p,P.tuck,w)}
       if(t.k==='right'){sx=Math.cos(TAU*2*e);p=mix(p,P.fly,w)}if(t.k==='left'){p=mix(p,P.fly,w);rot+=1.45*w}}}
@@ -399,6 +410,11 @@ function draw(){if(!W||!gl)return;
     g.globalAlpha=1});
   if(y>.1&&!body)for(let i=0;i<4;i++){const l=1+.6*Math.sin(clk*23+i*2),h=y+(.35+i*.5)*MAN,a=at(-.4-i%2*.15,h,z),b=at(-.5-l,h,z);if(a&&b)line(g,'#ffffffd0',2.5,a,b)}
   if(G.hold)for(let i=0;i<9;i++){const k=(clk*4+i/9)%1,q=at(-k*2.4,y+k*(1-k)*2*Math.abs(Math.sin(i*2))+.05,z+.2);if(q)disc(i%2?'#ffd34d':'#fff',...q,4.5*(1-k)+.5)}
+  // Zeichen für unsaubere Treffer: Schweißtropfen beim Stolpern, Rutschstreifen beim Ausrutschen
+  const sf=G.cur(clk),su=(clk-sf.t)/.45;if(sf.slop&&!body&&su>0&&su<1){g.globalAlpha=1-su;
+    if(sf.slop<0)for(let i=0;i<4;i++){const q=at(-.35-i*.2-su*.8,y+.6+(.2+i%2*.2)*Math.sin(Math.PI*su)-i*.1,z);if(q){disc('#17262d',...q,6.5);disc('#8fdcff',...q,4.5)}}
+    else for(let i=0;i<3;i++){const a=at(.5+su*.5,y+.05+i*.16,z),b=at(-.7-i*.3,y+.02+i*.16,z);if(a&&b){line(g,'#17262d',7,a,b);line(g,'#b9a5ff',4,a,b)}}
+    g.globalAlpha=1}
   // Trick-Uhr: der Bogen muss leer sein, bevor er landet. Rot = wird knapp
   const tr=G.trick,mid=at(0,y+1.1*MAN,z);if(tr&&clk<tr.end&&mid){g.strokeStyle=n&&tr.end>n.t?'#ff6a4d':'#ffd34d';g.lineWidth=6;g.beginPath();g.arc(...mid,30,-TAU/4,-TAU/4+TAU*(tr.end-clk)/(tr.end-tr.t));g.stroke()}
   dust=dust.filter(d=>clk-d.t<.6);for(const d of dust){const k=(clk-d.t)/.6,q=k>0&&at(d.x+Math.cos(d.a)*d.s*k*.03-(body?V*(clk-d.t):k*3),.1+Math.abs(Math.sin(d.a))*d.s*k*.025,z);if(q)disc('#eadbb8',...q,(9*(1-k)+1)*(body?Math.min(.8,6/Math.abs(d.x-V*(clk-d.t)-EYE[0])):1))}

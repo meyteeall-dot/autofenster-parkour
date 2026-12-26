@@ -37,6 +37,15 @@ test('Drei Herzen: zwei Stürze gehen weiter, der dritte ist das Ende',()=>{
   assert.equal(G.dead,true);assert.equal(log.filter(t=>t==='dead').length,1);
   assert.equal(G.press(30),null);G.step(40);assert.equal(G.miss,3)});
 
+test('Drei Tricks ohne Sturz bringen genau ein Herz zurück, ein Sturz setzt den Zähler zurück',()=>{
+  const G=makeGame(130),trickTo=()=>{while(!G.hold&&G.tgt.t-G.fig.t<1.9*G.B||G.fig.m!=='jump'||G.hold)hop();const n=G.tricks;G.doTrick(G.fig.t+.15,'up');hop();assert.equal(G.tricks,n+1)};
+  const hop=()=>{const e=G.hold||G.tgt,d=G.dirs(e)[0]??0;G.hold?G.release(e.t+e.len,d):G.press(e.t,d)};
+  trickTo();assert.equal(G.hearts,3);assert.equal(G.heal,0);
+  const fall=()=>G.step((G.hold?G.hold.t+G.hold.len+.2:G.tgt.t+.16));
+  fall();assert.equal(G.hearts,2);trickTo();trickTo();assert.equal(G.heal,2);
+  fall();assert.equal(G.hearts,1);assert.equal(G.heal,0);
+  trickTo();trickTo();assert.equal(G.hearts,1);trickTo();assert.equal(G.hearts,2);assert.equal(G.heal,0)});
+
 test('Jeder Spot außer dem letzten hat einen Weg nach vorn',()=>{
   const G=makeGame(130);for(const s of G.spots)if(s.k!=='stop')assert.ok(G.dirs(s).length,`Sackgasse bei Schlag ${s.b}, Ebene ${s.lane}`)});
 

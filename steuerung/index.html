@@ -30,7 +30,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 </style>
 <div id="win"><canvas id="gl" role="img" aria-label="Blick aus dem Autofenster: Strichmännchen beim Parkour"></canvas><canvas id="c" aria-hidden="true"></canvas>
 <div id="panel"><h1 id="head">Autofenster-Parkour</h1>
-<p id="txt" aria-live="polite">Im Takt tippen: weiter. Hoch oder runter wischen: Ebene wechseln. Leitplanke und Kabel: halten, am Ende loslassen oder wegwischen. In der Luft nochmal wischen: Trick. Du hast drei Herzen.</p>
+<p id="txt" aria-live="polite">Im Takt tippen: weiter. Hoch oder runter wischen: Ebene wechseln. Leitplanke und Kabel: halten, am Ende loslassen oder wegwischen. In der Luft nochmal wischen: Trick. Du hast drei Herzen, drei Tricks ohne Sturz bringen eins zurück.</p>
 <div id="tempo" role="group" aria-label="Tempo"><button data-b="130">Landstraße</button><button data-b="155">Schnellstraße</button><button data-b="180">Autobahn</button></div>
 <div id="btns"><button id="go">Losfahren</button><button id="fix" class="alt" hidden></button></div></div></div>
 <style>
@@ -68,7 +68,7 @@ const arc=(y,h,d,p)=>y+(h-y)*p+4*(.7+1.3*d)*p*(1-p);
 
 function makeGame(bpm,on=()=>{}){
   const B=60/bpm,spots=TRACK.map(([b,lane,k,l=0])=>({b,lane,k,end:b+l,t:b*B,len:l*B,h:HIGH[k],z:LANE_Z[lane]})).sort((a,b)=>a.t-b.t);
-  const G={B,spots,hearts:3,dead:false,combo:0,best:0,perf:0,okay:0,miss:0,tricks:0,offs:[],tgt:spots[0],hold:null,pend:null,trick:null,bank:0,dive:false,
+  const G={B,spots,hearts:3,heal:0,dead:false,combo:0,best:0,perf:0,okay:0,miss:0,tricks:0,offs:[],tgt:spots[0],hold:null,pend:null,trick:null,bank:0,dive:false,
     fig:{m:'down',t:0,y:0,z:-7,rag:0}};
   // Ziel in Richtung dir (1 hoch, 0 bleiben, -1 runter), von Spot s aus
   const option=G.option=(s,dir)=>{for(let l=s.lane+dir;l>=0&&l<3;l+=dir){const o=spots.find(e=>e.lane===l&&e.b>=s.end+1&&e.b<=s.end+REACH);if(o||!dir)return o}};
@@ -84,7 +84,7 @@ function makeGame(bpm,on=()=>{}){
   function aim(now,s,dir){const o=option(s,dir)||option(s,0);if(!o)return fail(now,dir?'Da ist nichts':'Hier musst du wischen');
     G.tgt=o;if(o.lane!==s.lane){G.dive=dir<0;on('steer',dir)}}
   function fail(now,why){const y=G.figY(now),z=G.figZ(now),last=G.hold?G.hold.t+G.hold.len:G.pend?G.pend.t:G.tgt?.t??now;
-    G.miss++;G.combo=0;G.hearts--;G.hold=G.pend=G.trick=null;G.bank=0;G.dive=false;
+    G.miss++;G.combo=0;G.heal=0;G.hearts--;G.hold=G.pend=G.trick=null;G.bank=0;G.dive=false;
     G.tgt=spots.find(e=>e.t>last&&e.t>=now+.45)||null;G.fig={m:'down',t:now,y,z,rag:.6};on('fail',why);
     if(!G.hearts){G.dead=true;G.tgt=null;on('dead',y,z)}}
 
@@ -94,7 +94,9 @@ function makeGame(bpm,on=()=>{}){
     if(!e)return null;const d=now-e.t;if(d<-OK)return'air';
     if(G.trick&&now<G.trick.end-.04){fail(now,'Trick nicht fertig');return null}
     const n=G.bank,name=G.trick?.name,dive=G.dive,p=judge(d);
-    if(n){G.tricks+=n;on('bank',n>1?n+' Tricks':name)}
+    if(n){G.tricks+=n;if(G.hearts<3)G.heal+=n;on('bank',n>1?n+' Tricks':name);
+      // Drei Tricks ohne Sturz bringen ein verlorenes Herz zurück
+      if(G.heal>=3){G.heal=0;G.hearts++;on('heart')}}
     if(dive)on('stomp');
     if(e.len){G.hold=e;G.trick=null;G.bank=0;G.dive=false;G.fig={m:'slide',t:now,z:e.z}}else launch(now,p,e,dir);return'land'};
   G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung');G.pend=null;jumpFrom(now);aim(now,s,dir)};
@@ -134,12 +136,13 @@ let BPM=130,B,V,LAST,ev,G; // V = Fahrt in Metern pro Sekunde
 let clk,words,dust,trail,mode='demo',cal=0,seen=0,shake=0,kick=0,led=null;
 const newGame=()=>{G=makeGame(BPM,on);ev=G.spots;ptrs.clear();holdKey=null};
 function reset(){newGame();clk=still?1.9:0;led=null;words=[];dust=[];trail=[];body=null;hud()}
-function hud(){if(mode==='demo')return;$('combo').textContent=G.combo;const h=$('hearts');h.setAttribute('aria-label',G.hearts+' von 3 Herzen');[...h.children].forEach((x,i)=>x.classList.toggle('lost',i>=G.hearts))}
+function hud(){if(mode==='demo')return;$('combo').textContent=G.combo;const h=$('hearts');h.setAttribute('aria-label',G.hearts+' von 3 Herzen');[...h.children].forEach((x,i)=>{x.classList.toggle('lost',i>=G.hearts);x.style.fill=i===G.hearts&&G.heal?`color-mix(in srgb,#ff5a4d ${G.heal*30}%,#0d1417)`:''})}
 function say(s,c){if(mode!=='demo')words.push({s,c,t:clk})}
 function puff(n,delay=0,x=0){for(let i=0;i<n;i++)dust.push({x,t:clk+delay,a:i*.55,s:40+i*9%60})}
 function on(type,a,b){
   if(type==='judge'){say(a?'Perfekt':b<0?'Bisschen früh':'Bisschen spät',a?'#fff':'#ffd9a8');tick(a)}
   if(type==='bank')say(a+'!','#ffd34d');
+  if(type==='heart'){say('Herz zurück!','#ff5a4d');if(mode==='play')[660,880,1320].forEach((f,i)=>tone(f,ac.currentTime+i*.08,.2,.16,'sine'))}
   if(type==='trick')whoosh(700,2400);
   if(type==='steer'){if(!still)kick=a;whoosh(a>0?300:1200,a>0?1500:200)}
   if(type==='stomp'){puff(8);if(!still)shake=.45;thud()}

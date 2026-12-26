@@ -6,7 +6,7 @@ Rhythmusspiel: Ein gezeichnetes Strichmännchen macht Parkour neben dem fahrende
 - `steuerung/index.html`: Experiment mit drei Ebenen, Wischen und Tricks. Regeln und Strecke stehen im Block `<script id="rules">`, ohne Grafik und Ton.
 - Tests: `node --test` (keine Installation nötig)
 
-Der alte Etappenplan gilt nicht mehr, ein neuer wird mit dem Nutzer abgestimmt.
+Reihenfolge und offene Entscheidungen stehen in `PLAN.md`.
 
 ## Muss erhalten bleiben
 - Tippen = Sprung, Halten = Slide, Loslassen = Absprung. Neu dazu: hoch/runter wischen = Ebene wechseln, in der Luft wischen = Trick
@@ -14,7 +14,7 @@ Der alte Etappenplan gilt nicht mehr, ein neuer wird mit dem Nutzer abgestimmt.
 - 130, 155, 180 BPM; Fahrt = 27 m/s * BPM / 155
 - Kamera, Sprungkurven, schrumpfender Ring, gepunktete Flugbahn, Salto bei perfekt
 - Kein Highscore-Spiel: keine Punkte, keine Rekorde
-- Drei Herzen. Sturz eins und zwei: aufrappeln, weiterrennen. Sturz drei: Ragdoll-Tod. Das Auto fährt weiter, er titscht über den Boden, bleibt liegen und fällt zurück. Der Fahrgast lehnt sich aus dem Fenster, schaut nach und setzt sich wieder
+- Drei Herzen. Drei Tricks ohne Sturz bringen ein verlorenes zurück. Sturz eins und zwei: aufrappeln, weiterrennen. Sturz drei: Ragdoll-Tod. Das Auto fährt weiter, er titscht über den Boden, bleibt liegen und fällt zurück. Der Fahrgast lehnt sich aus dem Fenster, schaut nach und setzt sich wieder
 - Man ist das Kind auf der Rückbank hinter dem Fahrer und sitzt sichtbar am offenen Fenster. Das Auto darf nie ein Ziel verdecken
 - Das Männchen ist klein: `MAN` = 0,38 der Prototypgröße
 - Ohne Ton voll spielbar

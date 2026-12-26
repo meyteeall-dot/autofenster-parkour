@@ -44,6 +44,15 @@ test('Pflicht-Wischer: nur tippen oder falsch wischen ist ein Sturz',()=>{
   let G=makeGame(130),e=upTo(G,8);G.press(e.t);G.step(e.t+.3);assert.equal(G.miss,1);
   G=makeGame(130);e=upTo(G,8);G.press(e.t);G.steer(e.t+.05,-1);assert.equal(G.miss,1);assert.equal(G.pend,null)});
 
+test('Wisch-Stelle: Wertung kommt erst mit dem Wischer, nie "Perfekt" vor dem Sturz',()=>{
+  const play=()=>{const log=[],G=makeGame(130,(t,a)=>log.push(t==='judge'?a?'perfekt':'okay':t)),e=upTo(G,8);log.length=0;return{log,G,e}};
+  let{log,G,e}=play();G.press(e.t);assert.deepEqual(log,[]);G.settle(e.t+.06);assert.deepEqual(log,['fail']); // getippt und losgelassen: sofort Sturz
+  ({log,G,e}=play());G.press(e.t);G.steer(e.t+.06,1);assert.deepEqual(log,['perfekt','steer']);assert.equal(G.fig.flip,true);
+  ({log,G,e}=play());G.press(e.t+.1);G.steer(e.t+.15,1);assert.deepEqual(log,['okay','steer']);assert.equal(G.fig.slop,1);
+  ({log,G,e}=play());G.press(e.t);G.steer(e.t+.06,-1);assert.deepEqual(log,['fail']);
+  // Trick davor zählt erst mit dem Wischer
+  ({log,G,e}=play());const n=G.tricks;G.doTrick(G.fig.t+.15,'up');G.press(e.t);assert.equal(G.tricks,n);G.steer(e.t+.05,1);assert.equal(G.tricks,n+1)});
+
 test('Halten: Loslassen bis 180 ms, sonst Sturz; Wegwischen wechselt die Ebene',()=>{
   const run=(d,dir)=>{const G=makeGame(130),e=upTo(G,16);G.press(e.t);assert.equal(G.hold,e);G.release(e.t+e.len+d,dir);return G};
   assert.equal(run(-.17).miss,0);assert.equal(run(-.19).miss,1);assert.equal(run(0,0).tgt.lane,0);assert.equal(run(0,1).tgt.lane,1);

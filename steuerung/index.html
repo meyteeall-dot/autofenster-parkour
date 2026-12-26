@@ -102,7 +102,7 @@ function makeGame(bpm,on=()=>{}){
 
   // dir undefined: Finger ist gerade erst unten, die Richtung kommt vielleicht noch (steer oder settle)
   function launch(now,flip,s,dir){const any=dirs(s),t=s.t+s.len;G.hold=G.trick=null;G.bank=0;G.dive=false;
-    bend(now,()=>{const p=cur(now);p.prev=null;G.fig={m:'jump',t,y:s.h,z:s.z,flip,slop:G.slop,prev:now<t?p:null};goTo(any.length?option(s,any[0]):null)});
+    bend(now,()=>{const p=cur(now);p.prev=null;G.fig={m:'jump',t,y:s.h,z:s.z,flip,slop:G.slop,hit:Math.max(now,t),prev:now<t?p:null};goTo(any.length?option(s,any[0]):null)});
     if(!any.length)return;
     if(dir===undefined)G.pend={s,t:now};else aim(now,s,dir)}
   function aim(now,s,dir){const o=option(s,dir)||option(s,0);if(!o)return fail(now,dir?'Da ist nichts':'Hier musst du wischen');
@@ -119,15 +119,18 @@ function makeGame(bpm,on=()=>{}){
     if(d<-OK-1e-9){if(d>=-EARLY)G.buf={dir};return'air'} // etwas zu früh wird gemerkt und zählt als okay
     G.buf=null;
     if(G.trick&&Math.max(now,e.t)<G.trick.end-.04){fail(now,'Trick nicht fertig');return null}
-    const n=G.bank,name=G.trick?.name,dive=G.dive,p=judge(d,early);
-    if(n){G.tricks+=n;if(G.hearts<3)G.heal+=n;on('bank',n>1?n+' Tricks':name);
-      // Drei Tricks ohne Sturz bringen ein verlorenes Herz zurück
-      if(G.heal>=3){G.heal=0;G.hearts++;on('heart')}}
-    if(dive)on('stomp');
+    const n=G.bank,name=G.trick?.name,dive=G.dive,rate=()=>{const p=judge(d,early);
+      if(n){G.tricks+=n;if(G.hearts<3)G.heal+=n;on('bank',n>1?n+' Tricks':name);
+        // Drei Tricks ohne Sturz bringen ein verlorenes Herz zurück
+        if(G.heal>=3){G.heal=0;G.hearts++;on('heart')}}
+      if(dive)on('stomp');return p};
+    // Muss hier gewischt werden, gibt es erst mit dem Wischer eine Wertung. Sonst käme "Perfekt" direkt vor dem Sturz
+    if(!e.len&&dir===undefined&&dirs(e).length&&!option(e,0)){G.slop=0;launch(now,false,e);G.pend.rate=rate;return'land'}
+    const p=rate();
     if(e.len){G.hold=e;G.trick=null;G.bank=0;G.dive=false;
-      bend(now,()=>{const f=cur(now);f.prev=null;G.fig={m:'slide',slop:G.slop,e,t:e.t,end:e.t+e.len,y:e.h,z:e.z,prev:now<e.t?f:null}})}
+      bend(now,()=>{const f=cur(now);f.prev=null;G.fig={m:'slide',slop:G.slop,hit:Math.max(now,e.t),e,t:e.t,end:e.t+e.len,y:e.h,z:e.z,prev:now<e.t?f:null}})}
     else launch(now,p,e,dir);return'land'};
-  G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung');G.pend=null;aim(now,s,dir)};
+  G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung');const rate=G.pend.rate;G.pend=null;if(rate){G.fig.flip=rate();G.fig.slop=G.slop;G.fig.hit=Math.max(now,G.fig.t)}aim(now,s,dir)};
   G.settle=now=>{if(!G.pend)return;if(!option(G.pend.s,0))return fail(now,'Hier musst du wischen');G.pend=null};
   // Wischen: direkt nach dem Taktschlag lenken, kurz davor vormerken, sonst Trick
   G.swipe=(now,k)=>{const dir=k==='up'?1:k==='down'?-1:0;
@@ -143,7 +146,7 @@ function makeGame(bpm,on=()=>{}){
       if(f.m==='jump'&&!G.trick&&e.t-f.t>1.9*B&&now>=f.t+.15)G.doTrick(f.t+.15,['up','right','down','left'][e.b%4]);
       if(now<end)return;
       if(G.hold)G.release(end,auto(e,dirs(e)));else G.press(end,e.len?0:auto(e,dirs(e))??0)}
-    if(G.pend&&now>G.pend.t+Math.min(.28,.55*B))G.settle(now);
+    if(G.pend&&now>G.pend.t+Math.min(G.pend.rate?.2:.28,.55*B))G.settle(now);
     if(G.buf&&G.tgt&&now>=G.tgt.t-OK){const b=G.buf;G.buf=null;G.press(now,b.dir,true)}
     if(G.hold){if(now>G.hold.t+G.hold.len+REL)fail(now,'Zu lang gehalten')}
     else if(G.tgt&&now>G.tgt.t+OK)fail(now,'Verpasst, aufs Maul')};
@@ -347,18 +350,20 @@ slide:[[-9,-48],[-7,-36],[-6,-17],[8,-19],[15,0],[-15,-12],[-9,0],[-19,-40],[-31
 const mix=(a,b,k)=>a.map((p,i)=>[p[0]+(b[i][0]-p[0])*k,p[1]+(b[i][1]-p[1])*k]);
 function runPose(t){const s=Math.sin(t*17),c=Math.cos(t*17),leg=k=>[[4+k*10,-14],[k*17-2,Math.min(0,-6+k*7)]],arm=k=>[[2+k*9,-36],[8+k*13,-32-k*5]];return[[8,-58],[5,-46],[0,-25],...leg(s),...leg(-s),...arm(-c),...arm(c)]}
 // Unsauberer Treffer: zu früh stolpert er nach vorn, zu spät rutschen ihm die Füße weg. Danach strampelt er sich wieder ein
-function wobble(p,rot,f,now,len){const u=(now-f.t)/len;if(!f.slop||u<=0||u>=1)return[p,rot];
+const wobbleLen=f=>Math.min(.45,(f.end-f.hit)*.6); // spätestens nach gut der Hälfte des Sprungs hat er sich gefangen
+function wobble(p,rot,f,now){const len=wobbleLen(f),u=(now-f.hit)/len,sway=len<.25?6:13; // kurze Sprünge: ein klarer Ruck statt Hin und Her
+  if(!f.slop||u<=0||u>=1)return[p,rot];
   const w=Math.min(1,u/.12,(1-u)/.4),late=f.slop>0,a=u*len*26,q=mix(p,late?P.skid:P.trip,w).map(([x,y],i)=>i>6?[x+8*w*Math.cos(a+i*1.6),y+8*w*Math.sin(a+i*1.6)]:i>2?[x+4*w*Math.sin(a+i*2),y]:[x,y]);
-  const run=Math.sin(Math.PI*Math.min(1,Math.max(0,(u-.5)/.5)));
-  return[mix(q,runPose(now*1.6),run*.8),rot+w*(late?-.75-.35*Math.sin(u*13):.5+.4*Math.sin(u*13))]}
+  const run=len<.25?0:Math.sin(Math.PI*Math.min(1,Math.max(0,(u-.5)/.5)));
+  return[mix(q,runPose(now*1.6),run*.8),rot+w*(late?-.75-.35*Math.sin(u*sway):.5+.4*Math.sin(u*sway))]}
 let shown={p:null,rot:0},seam={key:'',t:0,p:null,rot:0};
 function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y)/2;sketch(o.map(q=>[(q.x-x)/U,(y-q.y)/U-28]),0,1);const far=1+Math.max(0,EYE[0]-x)/30;place(x,y+.18*MAN*far,body.z);paper.scale.setScalar(far); // weit weg etwas größer, sonst sieht man ihn nicht liegen
     return[Math.max(0,y-.5*MAN),body.z]}
   const y=G.figY(now),z=G.figZ(now),fig=G.cur(now),n=fig.to,end=fig.end;let p,rot=0,sx=1,sy=1,phase='';
-  if(fig.m==='slide'){p=P.slide;rot=Math.sin(now*9)*.05;[p,rot]=wobble(p,rot,fig,now,Math.min(.6,(end-fig.t)*.85))}
+  if(fig.m==='slide'){p=P.slide;rot=Math.sin(now*9)*.05;[p,rot]=wobble(p,rot,fig,now)}
   else if(fig.m==='jump'){const k=Math.min(1,(now-fig.t)/(end-fig.t)),q=(now-fig.t)/.14;if(q<1&&q>0&&!fig.slop)sy=1-.18*Math.sin(Math.PI*q); // kurz einfedern
-    if(!n&&k>=1){p=runPose(now);phase='run'}else{p=mix(P.open,P.tuck,Math.sin(Math.PI*k));if(fig.flip)rot=TAU*k*k*(3-2*k)}
-    if(!G.trick)[p,rot]=wobble(p,rot,fig,now,Math.min(.6,(end-fig.t)*.85));
+    if(!n&&k>=1){p=runPose(now);phase='run'}else{p=mix(P.open,P.tuck,Math.sin(Math.PI*k));if(fig.flip){const e=Math.min(1,k/.75);rot=TAU*e*e*(3-2*e)}}
+    if(!G.trick)[p,rot]=wobble(p,rot,fig,now);
     const t=G.trick,u=t?(now-t.t)/(t.end-t.t):1;
     if(u>=0&&u<1){const w=Math.sin(Math.PI*u),e=u*u*(3-2*u);if(t.k==='up'){rot-=TAU*2*e;p=mix(p,P.tuck,w)}if(t.k==='down'){rot+=TAU*2*e;p=mix(p,P.tuck,w)}
       if(t.k==='right'){sx=Math.cos(TAU*2*e);p=mix(p,P.fly,w)}if(t.k==='left'){p=mix(p,P.fly,w);rot+=1.45*w}}}
@@ -411,7 +416,7 @@ function draw(){if(!W||!gl)return;
   if(y>.1&&!body)for(let i=0;i<4;i++){const l=1+.6*Math.sin(clk*23+i*2),h=y+(.35+i*.5)*MAN,a=at(-.4-i%2*.15,h,z),b=at(-.5-l,h,z);if(a&&b)line(g,'#ffffffd0',2.5,a,b)}
   if(G.hold)for(let i=0;i<9;i++){const k=(clk*4+i/9)%1,q=at(-k*2.4,y+k*(1-k)*2*Math.abs(Math.sin(i*2))+.05,z+.2);if(q)disc(i%2?'#ffd34d':'#fff',...q,4.5*(1-k)+.5)}
   // Zeichen für unsaubere Treffer: Schweißtropfen beim Stolpern, Rutschstreifen beim Ausrutschen
-  const sf=G.cur(clk),su=(clk-sf.t)/.45;if(sf.slop&&!body&&su>0&&su<1){g.globalAlpha=1-su;
+  const sf=G.cur(clk),su=(clk-sf.hit)/wobbleLen(sf);if(sf.slop&&!body&&su>0&&su<1){g.globalAlpha=1-su;
     if(sf.slop<0)for(let i=0;i<4;i++){const q=at(-.35-i*.2-su*.8,y+.6+(.2+i%2*.2)*Math.sin(Math.PI*su)-i*.1,z);if(q){disc('#17262d',...q,6.5);disc('#8fdcff',...q,4.5)}}
     else for(let i=0;i<3;i++){const a=at(.5+su*.5,y+.05+i*.16,z),b=at(-.7-i*.3,y+.02+i*.16,z);if(a&&b){line(g,'#17262d',7,a,b);line(g,'#b9a5ff',4,a,b)}}
     g.globalAlpha=1}
@@ -420,7 +425,7 @@ function draw(){if(!W||!gl)return;
   dust=dust.filter(d=>clk-d.t<.6);for(const d of dust){const k=(clk-d.t)/.6,q=k>0&&at(d.x+Math.cos(d.a)*d.s*k*.03-(body?V*(clk-d.t):k*3),.1+Math.abs(Math.sin(d.a))*d.s*k*.025,z);if(q)disc('#eadbb8',...q,(9*(1-k)+1)*(body?Math.min(.8,6/Math.abs(d.x-V*(clk-d.t)-EYE[0])):1))}
   // Roter Rand: das war ein Sturz und kein Ruckler
   const hu=(clk-hurt)/.5;if(hu>=0&&hu<1){const q=g.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.65);q.addColorStop(0,'#ff3b2b00');q.addColorStop(1,'#ff3b2b');g.globalAlpha=.55*(1-hu);g.fillStyle=q;g.fillRect(0,0,W,H);g.globalAlpha=1}
-  words=words.filter(w=>clk-w.t<.7);const w=words.at(-1),me=at(body?body.pts[2].x:0,y+2.7*MAN+.3,z);
+  words=words.filter(w=>clk-w.t<Math.min(.7,1.4*B));const w=words.at(-1),me=at(body?body.pts[2].x:0,y+2.7*MAN+.3,z);
   if(w&&me)label(w.s,me[0],Math.max(48,me[1]-(clk-w.t)*36),w.c,38);
   if(mode==='play'&&clk<4*B)label(Math.max(1,Math.min(4,4-Math.floor(clk/B))),W/2,H*.32,'#fff',110);
   const p=body?body.at:mode==='demo'?0:Math.min(1,Math.max(0,clk/LAST));$('prog').style.transform=`scaleX(${p})`;$('crank').setAttribute('transform',`rotate(${p*1080} 180 160)`)}

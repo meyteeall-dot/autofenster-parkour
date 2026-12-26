@@ -30,7 +30,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 </style>
 <div id="win"><canvas id="gl" role="img" aria-label="Blick aus dem Autofenster: Strichmännchen beim Parkour"></canvas><canvas id="c" aria-hidden="true"></canvas>
 <div id="panel"><h1 id="head">Autofenster-Parkour</h1>
-<p id="txt" aria-live="polite">Im Takt tippen: weiter. Hoch oder runter wischen: Ebene wechseln. Leitplanke und Kabel: halten, am Ende loslassen oder wegwischen. In der Luft nochmal wischen: Trick.</p>
+<p id="txt" aria-live="polite">Im Takt tippen: weiter. Hoch oder runter wischen: Ebene wechseln. Leitplanke und Kabel: halten, am Ende loslassen oder wegwischen. In der Luft nochmal wischen: Trick. Du hast drei Herzen.</p>
 <div id="tempo" role="group" aria-label="Tempo"><button data-b="130">Landstraße</button><button data-b="155">Schnellstraße</button><button data-b="180">Autobahn</button></div>
 <div id="btns"><button id="go">Losfahren</button><button id="fix" class="alt" hidden></button></div></div></div>
 <style>
@@ -39,11 +39,12 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #hud div{font-size:14px;color:var(--soft)}
 .num{display:block;font-size:32px;color:var(--ink)}
 #hud div:last-child{text-align:right}
+#hearts{display:flex;gap:6px}#hud #hearts svg{position:static;width:34px;transform:none;fill:#ff5a4d;stroke:#0d1417;stroke-width:2.5;transition:transform .25s,fill .25s}#hud #hearts svg.lost{fill:#0d1417;stroke:#4d646e;transform:scale(.8) rotate(-14deg)}
 #bar{flex:1;max-width:420px;height:10px;border-radius:5px;background:#0d1417;overflow:hidden}
 #bar i{display:block;height:100%;width:100%;background:var(--spot);transform:scaleX(0);transform-origin:left}
 #door svg{position:absolute;left:50%;top:110px;width:min(360px,80vw);transform:translateX(-50%)}
 </style>
-<div id="door"><div id="hud"><div><span class="num" id="score">0</span>Punkte</div><div id="bar"><i id="prog"></i></div><div><span class="num" id="combo">0</span>Serie</div></div>
+<div id="door"><div id="hud"><div><span id="hearts" role="img" aria-label="3 von 3 Herzen"><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg></span></div><div id="bar"><i id="prog"></i></div><div><span class="num" id="combo">0</span>Serie</div></div>
 <svg viewBox="0 0 360 260" aria-hidden="true"><rect x="10" y="10" width="340" height="62" rx="31" fill="#141e23"/><rect x="24" y="16" width="312" height="34" rx="17" fill="#3c5059"/><circle cx="180" cy="160" r="26" fill="#141e23"/><g id="crank"><path d="M180 160L250 196" stroke="#4d646e" stroke-width="16" stroke-linecap="round"/><circle cx="250" cy="196" r="17" fill="#0d1417"/><circle cx="247" cy="192" r="11" fill="#5f7883"/></g><circle cx="180" cy="160" r="13" fill="#5f7883"/></svg></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script id="rules">
@@ -67,14 +68,13 @@ const arc=(y,h,d,p)=>y+(h-y)*p+4*(.7+1.3*d)*p*(1-p);
 
 function makeGame(bpm,on=()=>{}){
   const B=60/bpm,spots=TRACK.map(([b,lane,k,l=0])=>({b,lane,k,end:b+l,t:b*B,len:l*B,h:HIGH[k],z:LANE_Z[lane]})).sort((a,b)=>a.t-b.t);
-  const G={B,spots,score:0,combo:0,best:0,perf:0,okay:0,miss:0,tricks:0,offs:[],tgt:spots[0],hold:null,pend:null,trick:null,bank:0,dive:false,
+  const G={B,spots,hearts:3,dead:false,combo:0,best:0,perf:0,okay:0,miss:0,tricks:0,offs:[],tgt:spots[0],hold:null,pend:null,trick:null,bank:0,dive:false,
     fig:{m:'down',t:0,y:0,z:-7,rag:0}};
   // Ziel in Richtung dir (1 hoch, 0 bleiben, -1 runter), von Spot s aus
   const option=G.option=(s,dir)=>{for(let l=s.lane+dir;l>=0&&l<3;l+=dir){const o=spots.find(e=>e.lane===l&&e.b>=s.end+1&&e.b<=s.end+REACH);if(o||!dir)return o}};
   const dirs=G.dirs=s=>[0,1,-1].filter(d=>option(s,d));
-  const mult=()=>1+Math.floor(G.combo/8);
 
-  function judge(d){const p=Math.abs(d)<=PERF;p?G.perf++:G.okay++;G.combo++;G.best=Math.max(G.best,G.combo);G.score+=(p?100:50)*mult();G.offs.push(d);on('judge',p,d);return p}
+  function judge(d){const p=Math.abs(d)<=PERF;p?G.perf++:G.okay++;G.combo++;G.best=Math.max(G.best,G.combo);G.offs.push(d);on('judge',p,d);return p}
   function jumpFrom(now){G.fig={...G.fig,m:'jump',t:now,y:G.figY(now),z:G.figZ(now)}}
   // dir undefined: Finger ist gerade erst unten, die Richtung kommt vielleicht noch (steer oder settle)
   function launch(now,flip,s,dir){jumpFrom(now);G.fig.flip=flip;G.fig.t0=now;G.hold=G.trick=null;G.bank=0;G.dive=false;
@@ -84,8 +84,9 @@ function makeGame(bpm,on=()=>{}){
   function aim(now,s,dir){const o=option(s,dir)||option(s,0);if(!o)return fail(now,dir?'Da ist nichts':'Hier musst du wischen');
     G.tgt=o;if(o.lane!==s.lane){G.dive=dir<0;on('steer',dir)}}
   function fail(now,why){const y=G.figY(now),z=G.figZ(now),last=G.hold?G.hold.t+G.hold.len:G.pend?G.pend.t:G.tgt?.t??now;
-    G.miss++;G.combo=0;G.hold=G.pend=G.trick=null;G.bank=0;G.dive=false;
-    G.tgt=spots.find(e=>e.t>last&&e.t>=now+.45)||null;G.fig={m:'down',t:now,y,z,rag:.6};on('fail',why)}
+    G.miss++;G.combo=0;G.hearts--;G.hold=G.pend=G.trick=null;G.bank=0;G.dive=false;
+    G.tgt=spots.find(e=>e.t>last&&e.t>=now+.45)||null;G.fig={m:'down',t:now,y,z,rag:.6};on('fail',why);
+    if(!G.hearts){G.dead=true;G.tgt=null;on('dead',y,z)}}
 
   // Liefert 'land' (Taktschlag), 'air' (Geste in der Luft) oder null
   G.press=(now,dir)=>{if(G.pend)G.settle(now);const e=G.tgt;
@@ -93,7 +94,7 @@ function makeGame(bpm,on=()=>{}){
     if(!e)return null;const d=now-e.t;if(d<-OK)return'air';
     if(G.trick&&now<G.trick.end-.04){fail(now,'Trick nicht fertig');return null}
     const n=G.bank,name=G.trick?.name,dive=G.dive,p=judge(d);
-    if(n){const pts=75*n*(n+1)*mult();G.score+=pts;G.tricks+=n;on('bank',pts,n>1?n+'x Trick':name)}
+    if(n){G.tricks+=n;on('bank',n>1?n+' Tricks':name)}
     if(dive)on('stomp');
     if(e.len){G.hold=e;G.trick=null;G.bank=0;G.dive=false;G.fig={m:'slide',t:now,z:e.z}}else launch(now,p,e,dir);return'land'};
   G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung');G.pend=null;jumpFrom(now);aim(now,s,dir)};
@@ -131,19 +132,19 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches,TAU=Math.PI*2;
 const UP='#6fe3ff',DOWN='#ff8fc4',dirColor=d=>d>0?UP:d<0?DOWN:'#fff';
 let BPM=130,B,V,LAST,ev,G; // V = Fahrt in Metern pro Sekunde
 let clk,words,dust,trail,mode='demo',cal=0,seen=0,shake=0,kick=0,led=null;
-const recKey=()=>'parkour-wege-'+BPM,getRec=()=>{try{return +localStorage.getItem(recKey())||0}catch{return 0}};
 const newGame=()=>{G=makeGame(BPM,on);ev=G.spots;ptrs.clear();holdKey=null};
-function reset(){newGame();clk=still?1.9:0;led=null;words=[];dust=[];trail=[];hud()}
-function hud(){if(mode==='demo')return;$('score').textContent=G.score;$('combo').textContent=G.combo}
+function reset(){newGame();clk=still?1.9:0;led=null;words=[];dust=[];trail=[];body=null;hud()}
+function hud(){if(mode==='demo')return;$('combo').textContent=G.combo;const h=$('hearts');h.setAttribute('aria-label',G.hearts+' von 3 Herzen');[...h.children].forEach((x,i)=>x.classList.toggle('lost',i>=G.hearts))}
 function say(s,c){if(mode!=='demo')words.push({s,c,t:clk})}
-function puff(n,delay=0){for(let i=0;i<n;i++)dust.push({t:clk+delay,a:i*.55,s:40+i*9%60})}
+function puff(n,delay=0,x=0){for(let i=0;i<n;i++)dust.push({x,t:clk+delay,a:i*.55,s:40+i*9%60})}
 function on(type,a,b){
   if(type==='judge'){say(a?'Perfekt':b<0?'Bisschen früh':'Bisschen spät',a?'#fff':'#ffd9a8');tick(a)}
-  if(type==='bank')say(b+' +'+a,'#ffd34d');
+  if(type==='bank')say(a+'!','#ffd34d');
   if(type==='trick')whoosh(700,2400);
   if(type==='steer'){if(!still)kick=a;whoosh(a>0?300:1200,a>0?1500:200)}
   if(type==='stomp'){puff(8);if(!still)shake=.45;thud()}
   if(type==='fail'){say(a,'#ff6a4d');shake=still?0:1;thud();puff(12,.25)}
+  if(type==='dead'&&mode==='play')die(a,b);
   hud()}
 const ptrs=new Map();let holdKey=null;
 
@@ -154,7 +155,7 @@ function tone(f,t,d,v,type='triangle',f2){const o=ac.createOscillator(),a=ac.cre
   a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(out);o.start(t);o.stop(t+d+.02)}
 function hiss(t,d,v,f){const s=ac.createBufferSource(),q=ac.createBiquadFilter(),a=ac.createGain();s.buffer=noise;q.type='highpass';q.frequency.value=f;a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(q).connect(a).connect(out);s.start(t);s.stop(t+d)}
 function tick(p){if(mode==='play')tone(p?1320:880,ac.currentTime,.09,.16,'sine')}
-function thud(){if(mode==='play'){tone(150,ac.currentTime,.3,.6,'sine',38);hiss(ac.currentTime,.2,.25,400)}}
+function thud(){if(mode==='play'||mode==='dead'){tone(150,ac.currentTime,.3,.6,'sine',38);hiss(ac.currentTime,.2,.25,400)}}
 function whoosh(a,b){if(mode==='play')tone(a,ac.currentTime,.16,.12,'sine',b)}
 function music(){ // plant immer 0,25 s voraus, in Achteln
   while(t0+beat16*B/2<ac.currentTime+.25&&beat16<=152){const s=beat16++,b=s/2,t=t0+b*B,c=CH[Math.floor(b/4)%4];
@@ -171,20 +172,37 @@ async function start(){
   try{ac??=new (window.AudioContext||window.webkitAudioContext)();await ac.resume()}catch{$('txt').textContent='Der Ton ließ sich nicht starten. Bitte nochmal tippen.';return}
   if(mode==='pause'){mode='play';$('panel').hidden=true;return}
   if(!noise){noise=ac.createBuffer(1,ac.sampleRate/2,ac.sampleRate);noise.getChannelData(0).forEach((_,i,a)=>a[i]=Math.random()*2-1);out=ac.createGain();out.gain.value=.55;out.connect(ac.createDynamicsCompressor()).connect(ac.destination)}
-  mode='play';reset();clk=-9;beat16=0;t0=ac.currentTime+.2;$('panel').hidden=true;document.activeElement?.blur()}
+  mode='play';reset();out.gain.cancelScheduledValues(0);out.gain.value=.55;clk=-9;beat16=0;t0=ac.currentTime+.2;$('panel').hidden=true;document.activeElement?.blur()}
 const audioNow=()=>ac.currentTime-t0-(ac.outputLatency||0)-cal;
-function finish(){mode='demo';const record=getRec(),{score:s,miss,perf,okay,best,tricks,offs}=G,isNew=s>record;if(isNew)try{localStorage.setItem(recKey(),s)}catch{}
-  $('head').textContent=miss?miss>8?'Aua.':'Angekommen':'Kein einziger Sturz';
-  $('txt').textContent=`${s} Punkte${isNew?', neuer Rekord':`, Rekord ${record}`}. ${perf} perfekt, ${okay} okay, ${tricks} Tricks, ${miss} Mal aufs Maul. Längste Serie: ${best}.`;
+function finish(){const{miss,hearts,best,tricks}=G;mode='demo';
+  showEnd(miss?'Angekommen':'Kein einziger Sturz',`${hearts} von 3 Herzen übrig, ${tricks} Tricks. Längste Serie: ${best}.`);$('combo').textContent=best;reset()}
+function showEnd(head,txt){const offs=G.offs;$('head').textContent=head;$('txt').textContent=txt;
   const m=offs.length>7?offs.reduce((a,b)=>a+b)/offs.length:0,f=$('fix');f.hidden=Math.abs(m)<.02;
   f.textContent=`Timing ausgleichen (${Math.round(Math.abs(m)*1000)} ms zu ${m>0?'spät':'früh'})`;f.onclick=()=>{cal+=m;f.hidden=true};
-  $('go').textContent='Nochmal';$('tempo').hidden=false;$('panel').hidden=false;$('combo').textContent=best;reset()}
+  $('go').textContent='Nochmal';$('tempo').hidden=false;$('panel').hidden=false}
 function pause(){if(mode!=='play')return;mode='pause';ac.suspend();$('head').textContent='Pause';$('txt').textContent='Die Fahrt wartet.';$('fix').hidden=$('tempo').hidden=true;$('go').textContent='Weiter';$('panel').hidden=false}
+
+// --- Ragdoll-Tod: Punkte und Stäbe in Metern, das Auto bremst daneben ab
+const STICKS=[[0,1],[1,2],[0,2],[2,3],[3,4],[2,5],[5,6],[1,7],[7,8],[1,9],[9,10]],DEATH=2.6;
+let body=null;
+function die(y,z){mode='dead';ptrs.clear();holdKey=null;out.gain.setValueAtTime(.55,ac.currentTime);out.gain.linearRampToValueAtTime(.001,ac.currentTime+1.8);
+  const pts=P.open.map(([a,b])=>({x:a*U,y:y+.1-b*U})),c=pts[2];
+  for(const q of pts){q.vx=3.5+(q.y-c.y)*5;q.vy=5.5-(q.x-c.x)*5} // Schwung nach vorn plus Drehung
+  body={pts,z,t:0,acc:0,hits:0,at:clk/LAST,len:STICKS.map(([a,b])=>Math.hypot(P.open[a][0]-P.open[b][0],P.open[a][1]-P.open[b][1])*U)}}
+function tumble(dt){const o=body,h=1/120;o.t+=dt;const go=dt*Math.max(0,1-o.t/1.8)**1.5;clk+=go;
+  for(const q of[...words,...dust])q.t-=dt-go; // Text und Staub laufen weiter, auch wenn das Auto steht
+  o.acc+=dt;
+  for(;o.acc>=h;o.acc-=h){for(const q of o.pts){q.ox=q.x;q.oy=q.y;q.vy-=15*h;q.x+=q.vx*h;q.y+=q.vy*h}
+    for(let n=0;n<8;n++){STICKS.forEach(([a,b],i)=>{const p=o.pts[a],q=o.pts[b],dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1e-6,k=(d-o.len[i])/d/2;p.x+=dx*k;p.y+=dy*k;q.x-=dx*k;q.y-=dy*k});
+      o.pts.forEach((q,i)=>{q.y=Math.max(i?.1:.38,q.y)})}
+    o.pts.forEach((q,i)=>{const floor=q.y<=(i?.1:.38)+1e-6,v=q.vy;q.vx=(q.x-q.ox)/h;q.vy=(q.y-q.oy)/h;
+      if(floor){q.vx*=.95;if(v<-2){q.vy=-v*.35;if(i<3&&o.hits<3&&o.t>(o.last||0)+.2){o.hits++;o.last=o.t;thud();puff(8,0,q.x);if(!still)shake=.6}}}})}
+  if(o.t>DEATH&&$('panel').hidden)showEnd('Aus und vorbei',`Bei ${Math.round(100*Math.min(1,Math.max(0,o.at)))} % der Strecke. Längste Serie: ${G.best}.`)}
 
 // --- Eingabe: der Takt zählt beim Aufsetzen des Fingers, die Richtung darf kurz danach kommen
 const SWIPE=22,inputNow=()=>clk+Math.min(.05,(performance.now()-seen)/1000);
 $('go').onclick=start;
-function setTempo(b){BPM=b;B=60/b;V=27*b/155;LAST=74*B;newGame();dress();reset();for(const x of $('tempo').children)x.setAttribute('aria-pressed',+x.dataset.b===b)}
+function setTempo(b){if(mode==='dead')mode='demo';BPM=b;B=60/b;V=27*b/155;LAST=74*B;newGame();dress();reset();for(const x of $('tempo').children)x.setAttribute('aria-pressed',+x.dataset.b===b)}
 $('tempo').onclick=e=>{const b=+e.target.dataset?.b;if(b)setTempo(b)};
 addEventListener('pointerdown',e=>{if(mode!=='play'||e.button)return;e.preventDefault();const now=inputNow(),kind=G.press(now);
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,at:now,kind,hold:kind==='land'&&!!G.hold,path:[[now,e.clientY]]})});
@@ -275,7 +293,8 @@ fly:[[0,-60],[0,-46],[0,-24],[-3,-12],[-5,0],[3,-12],[2,0],[5,-58],[7,-72],[-6,-
 slide:[[-9,-48],[-7,-36],[-6,-17],[8,-19],[15,0],[-15,-12],[-9,0],[-19,-40],[-31,-47],[6,-38],[18,-45]]};
 const mix=(a,b,k)=>a.map((p,i)=>[p[0]+(b[i][0]-p[0])*k,p[1]+(b[i][1]-p[1])*k]);
 function runPose(t){const s=Math.sin(t*17),c=Math.cos(t*17),leg=k=>[[4+k*10,-14],[k*17-2,Math.min(0,-6+k*7)]],arm=k=>[[2+k*9,-36],[8+k*13,-32-k*5]];return[[8,-58],[5,-46],[0,-25],...leg(s),...leg(-s),...arm(-c),...arm(c)]}
-function man(now){const y=G.figY(now),z=G.figZ(now),n=G.tgt,fig=G.fig,end=n?n.t:fig.t+.9;let p,rot=0,sx=1;
+function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y)/2;sketch(o.map(q=>[(q.x-x)/U,(y-q.y)/U-28]),0,1);place(x,y+.18,body.z);return[Math.max(0,y-.5),body.z]}
+  const y=G.figY(now),z=G.figZ(now),n=G.tgt,fig=G.fig,end=n?n.t:fig.t+.9;let p,rot=0,sx=1;
   if(fig.m==='slide'){p=P.slide;rot=Math.sin(now*9)*.05}
   else if(fig.m==='jump'){const k=Math.min(1,(now-fig.t0)/Math.max(.05,end-fig.t0));if(!n&&k>=1)p=runPose(now);else{p=mix(P.open,P.tuck,Math.sin(Math.PI*k));if(fig.flip)rot=TAU*k*k*(3-2*k)}
     const q=G.trick,u=q?(now-q.t)/(q.end-q.t):1;
@@ -283,17 +302,17 @@ function man(now){const y=G.figY(now),z=G.figZ(now),n=G.tgt,fig=G.fig,end=n?n.t:
       if(q.k==='right'){sx=Math.cos(TAU*2*e);p=mix(p,P.fly,w)}if(q.k==='left'){p=mix(p,P.fly,Math.min(1,w*2));rot=rot*(1-Math.min(1,w*2))+1.45*Math.min(1,w*2)}}}
   else{const[r,j]=G.downTimes(end);if(now<r){const k=(now-fig.t)/(r-fig.t);p=P.open.map(([a,b],i)=>[a+(i>2?9*Math.sin(now*31+i*2):0),b+(i>2?9*Math.cos(now*27+i):0)]);rot=k<.6?k/.6*4.7:4.7+(k-.6)/.4*1.58}
     else p=now<j||!n?runPose(now):P.open}
-  const k=PX/112;mg.setTransform(1,0,0,1,0,0);mg.clearRect(0,0,PX,PX);mg.lineCap=mg.lineJoin='round';mg.translate(PX/2,PX/2);mg.scale(k,k);mg.rotate(rot);mg.scale(Math.abs(sx)<.12?.12:sx,1);mg.translate(0,28);
+  sketch(p,rot,sx);place(0,y+28*U+.06,z);return[y,z]}
+function sketch(p,rot,sx){const k=PX/112;mg.setTransform(1,0,0,1,0,0);mg.clearRect(0,0,PX,PX);mg.lineCap=mg.lineJoin='round';mg.translate(PX/2,PX/2);mg.scale(k,k);mg.rotate(rot);mg.scale(Math.abs(sx)<.12?.12:sx,1);mg.translate(0,28);
   const[h,a,b,...q]=p,pen=(c,w)=>{line(mg,c,w,a,b);for(let i=0;i<4;i++)line(mg,c,w,i<2?b:a,q[i*2],q[i*2+1]);mg.beginPath();mg.arc(h[0],h[1]-3,10,0,TAU);mg.stroke()};
-  pen('#17262d',12);pen('#fff',6.5);tex.needsUpdate=true;
-  paper.position.set(0,y+28*U+.06,z+.35);paper.quaternion.copy(cam.quaternion);
-  blob.position.set(0,.06,z);const f=Math.max(.35,1-y/9);blob.scale.set(f,f,f);
-  return[y,z]}
+  pen('#17262d',12);pen('#fff',6.5);tex.needsUpdate=true}
+function place(x,y,z){paper.position.set(x,y,z+.35);paper.quaternion.copy(cam.quaternion);
+  blob.position.set(x,.06,z);const f=Math.max(.35,1-(y-28*U)/9);blob.scale.set(f,f,f)}
 const chevron=(x,y,d,s,c)=>{for(const[col,w]of[['#17262d',12],[c,6]])line(g,col,w,[x-s,y+d*s*.6],[x,y-d*s*.4],[x+s,y+d*s*.6])};
 const label=(s,x,y,c,px=30)=>{g.font=px+'px "Gochi Hand",cursive';g.textAlign='center';g.lineWidth=px/4;g.strokeStyle='#17262d';g.fillStyle=c;const m=g.measureText(s).width/2+12;x=Math.min(W-m,Math.max(m,x));g.strokeText(s,x,y);g.fillText(s,x,y)};
 let look=2.6;
 function draw(){if(!W||!gl)return;
-  shake*=.88;kick*=.9;const y0=G.figY(clk);look+=(2.5+y0*.3-look)*.08; // Blick folgt ihm ein wenig
+  shake*=.88;kick*=.9;const y0=body?0:G.figY(clk);look+=(2.5+y0*.3-look)*.08; // Blick folgt ihm ein wenig
   cam.fov=fov*(1+Math.abs(kick)*.07);cam.updateProjectionMatrix();
   cam.position.set(-5,2.5+(still?0:Math.sin(clk*37)*.012+Math.sin(clk*60)*shake*.16),0);cam.lookAt(5.6,look+.5+kick*.35,-9.6);cam.updateMatrixWorld();
   const d=(clk+20)*V%LONG;chunks.forEach((c,i)=>c.position.x=i*LONG-d-60);
@@ -301,7 +320,7 @@ function draw(){if(!W||!gl)return;
   const[y,z]=man(clk);gl.render(scene,cam);
   g.setTransform(S,0,0,S,0,0);g.clearRect(0,0,W,H);g.lineCap=g.lineJoin='round';
   // Spur: zeigt den geflogenen Weg, Farbe = Richtung
-  trail.push({t:clk,y:y+1,z,c:G.fig.m==='jump'&&G.tgt?dirColor(Math.sign(G.tgt.z<G.fig.z-.5?1:G.tgt.z>G.fig.z+.5?-1:0)):'#fff'});trail=trail.filter(q=>clk-q.t<.3);
+  if(!body)trail.push({t:clk,y:y+1,z,c:G.fig.m==='jump'&&G.tgt?dirColor(Math.sign(G.tgt.z<G.fig.z-.5?1:G.tgt.z>G.fig.z+.5?-1:0)):'#fff'});trail=trail.filter(q=>clk-q.t<.3);
   for(let i=1;i<trail.length;i++){const a=trail[i-1],b=trail[i],p=at((a.t-clk)*V*.35,a.y,a.z),q=at((b.t-clk)*V*.35,b.y,b.z);if(p&&q){g.globalAlpha=.6*i/trail.length;line(g,b.c,12*i/trail.length,p,q)}}g.globalAlpha=1;
   // Gedachte Flugbahn bis zum nächsten Punkt
   const n=G.tgt;if(n&&!G.hold)for(let t=Math.ceil((clk+.06)/.05)*.05;t<n.t;t+=.05){const q=at((t-clk)*V,G.figY(t)+.1,G.figZ(t));if(q)disc('#ffffffb0',q[0],q[1],3)}
@@ -319,22 +338,22 @@ function draw(){if(!W||!gl)return;
       if(ds.includes(1))chevron(q[0],q[1]-36,1,(must?17:12)+pulse,UP);if(ds.includes(-1))chevron(q[0],q[1]+36,-1,(must?17:12)+pulse,DOWN);
       if(must&&e.b<20&&!i)label(ds[0]>0?'hoch wischen':'runter wischen',q[0],q[1]+(ds[0]>0?-64:80),dirColor(ds[0]))}
     g.globalAlpha=1});
-  if(y>.1)for(let i=0;i<4;i++){const l=1.3+.7*Math.sin(clk*23+i*2),h=y+.35+i*.5,a=at(-.9-i%2*.3,h,z),b=at(-1-l,h,z);if(a&&b)line(g,'#ffffffd0',3.5,a,b)}
+  if(y>.1&&!body)for(let i=0;i<4;i++){const l=1.3+.7*Math.sin(clk*23+i*2),h=y+.35+i*.5,a=at(-.9-i%2*.3,h,z),b=at(-1-l,h,z);if(a&&b)line(g,'#ffffffd0',3.5,a,b)}
   if(G.hold)for(let i=0;i<9;i++){const k=(clk*4+i/9)%1,q=at(-k*2.4,y+k*(1-k)*2*Math.abs(Math.sin(i*2))+.05,z+.2);if(q)disc(i%2?'#ffd34d':'#fff',...q,4.5*(1-k)+.5)}
   // Trick-Uhr: der Bogen muss leer sein, bevor er landet. Rot = wird knapp
   const tr=G.trick,mid=at(0,y+1.1,z);if(tr&&clk<tr.end&&mid){g.strokeStyle=n&&tr.end>n.t?'#ff6a4d':'#ffd34d';g.lineWidth=6;g.beginPath();g.arc(...mid,50,-TAU/4,-TAU/4+TAU*(tr.end-clk)/(tr.end-tr.t));g.stroke()}
-  dust=dust.filter(d=>clk-d.t<.6);for(const d of dust){const k=(clk-d.t)/.6,q=k>0&&at(Math.cos(d.a)*d.s*k*.03-k*3,.1+Math.abs(Math.sin(d.a))*d.s*k*.025,z);if(q)disc('#eadbb8',...q,9*(1-k)+1)}
+  dust=dust.filter(d=>clk-d.t<.6);for(const d of dust){const k=(clk-d.t)/.6,q=k>0&&at(d.x+Math.cos(d.a)*d.s*k*.03-(body?0:k*3),.1+Math.abs(Math.sin(d.a))*d.s*k*.025,z);if(q)disc('#eadbb8',...q,9*(1-k)+1)}
   words=words.filter(w=>clk-w.t<.7);const w=words.at(-1),me=at(0,y+2.7,z);
   if(w&&me)label(w.s,me[0],Math.max(48,me[1]-(clk-w.t)*36),w.c,38);
   if(mode==='play'&&clk<4*B)label(Math.max(1,Math.min(4,4-Math.floor(clk/B))),W/2,H*.32,'#fff',110);
-  const p=mode==='demo'?0:Math.min(1,Math.max(0,clk/LAST));$('prog').style.transform=`scaleX(${p})`;$('crank').setAttribute('transform',`rotate(${p*1080} 180 160)`)}
+  const p=body?body.at:mode==='demo'?0:Math.min(1,Math.max(0,clk/LAST));$('prog').style.transform=`scaleX(${p})`;$('crank').setAttribute('transform',`rotate(${p*1080} 180 160)`)}
 let slow=0;
 function frame(ms){const dt=Math.min(.05,(ms-seen)/1000||0);
   if(mode==='play'){music();const a=audioNow();clk+=dt;clk=Math.abs(a-clk)>.05?a:clk+(a-clk)*.1}
   else if(mode==='demo'&&!still)clk+=dt;
   if(res>1&&(slow=slow*.98+(ms-seen>26?.02:0))>.6){res=1;slow=0;gl.shadowMap.enabled=false;scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});size()} // schwache Geräte: weniger Auflösung, kein Schatten
   seen=ms;
-  if(mode!=='pause'){G.step(clk,mode==='demo'&&((e,dirs)=>dirs[Math.floor(Math.random()*dirs.length)]));
+  if(mode==='dead')tumble(dt);else if(mode!=='pause'){G.step(clk,mode==='demo'&&((e,dirs)=>dirs[Math.floor(Math.random()*dirs.length)]));
     if(clk>LAST+1.8){if(mode==='play')finish();else{console.assert(G.miss===0,'Autopilot muss die Strecke schaffen');reset()}}}
   draw();requestAnimationFrame(frame)}
 setTempo(BPM);requestAnimationFrame(frame);

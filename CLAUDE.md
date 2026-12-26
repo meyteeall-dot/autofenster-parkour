@@ -13,7 +13,8 @@ Der alte Etappenplan gilt nicht mehr, ein neuer wird mit dem Nutzer abgestimmt.
 - Zeitfenster: perfekt ±60 ms, okay ±150 ms, Loslassen bis ±180 ms. Es zählt das Aufsetzen des Fingers, nicht das Wischen
 - 130, 155, 180 BPM; Fahrt = 27 m/s * BPM / 155
 - Kamera, Sprungkurven, schrumpfender Ring, gepunktete Flugbahn, Salto bei perfekt
-- Fehler beendet den Lauf nicht
+- Kein Highscore-Spiel: keine Punkte, keine Rekorde
+- Drei Herzen. Sturz eins und zwei: aufrappeln, weiterrennen. Sturz drei: Ragdoll-Tod, Lauf vorbei
 - Ohne Ton voll spielbar
 - Audio-Uhr ist die einzige Zeitquelle, Timing-Ausgleich bleibt
 - Autopilot schafft jeden Weg bei jedem Tempo

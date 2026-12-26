@@ -26,10 +26,16 @@ test('Halten: Loslassen bis 180 ms, sonst Sturz; Wegwischen wechselt die Ebene',
   assert.equal(run(-.17).miss,0);assert.equal(run(-.19).miss,1);assert.equal(run(0,0).tgt.lane,0);assert.equal(run(0,1).tgt.lane,1);
   const G=makeGame(130),e=upTo(G,16);G.press(e.t);G.step(e.t+e.len+.181);assert.equal(G.miss,1);assert.equal(G.hold,null)});
 
-test('Tricks: fertig gelandet gibt Punkte, unfertig gibt Asphalt',()=>{
+test('Tricks: fertig gelandet zählt, unfertig gibt Asphalt',()=>{
   const start=()=>{const G=makeGame(130);G.press(G.tgt.t,0);return G};
-  let G=start(),before=G.score;G.doTrick(G.fig.t+.2,'up');G.press(G.tgt.t,0);assert.equal(G.tricks,1);assert.equal(G.score,before+100+150);
+  let G=start();G.doTrick(G.fig.t+.2,'up');G.press(G.tgt.t,0);assert.equal(G.tricks,1);
   G=start();G.doTrick(G.tgt.t-.2,'up');G.press(G.tgt.t,0);assert.equal(G.tricks,0);assert.equal(G.miss,1)});
+
+test('Drei Herzen: zwei Stürze gehen weiter, der dritte ist das Ende',()=>{
+  const log=[],G=makeGame(130,t=>log.push(t));
+  for(let left=2;left>=0;left--){assert.equal(G.dead,false);G.step(G.tgt.t+.16);assert.equal(G.hearts,left)}
+  assert.equal(G.dead,true);assert.equal(log.filter(t=>t==='dead').length,1);
+  assert.equal(G.press(30),null);G.step(40);assert.equal(G.miss,3)});
 
 test('Jeder Spot außer dem letzten hat einen Weg nach vorn',()=>{
   const G=makeGame(130);for(const s of G.spots)if(s.k!=='stop')assert.ok(G.dirs(s).length,`Sackgasse bei Schlag ${s.b}, Ebene ${s.lane}`)});
@@ -41,9 +47,9 @@ test('Autopilot schafft zufällige Wege bei jedem Tempo fehlerfrei und kommt an 
       assert.equal(G.miss,0);assert.equal(last.k,'stop');for(const s of G.spots)if(seen.has(s))seen.add(s.b+'/'+s.lane)}
     for(const s of makeGame(bpm).spots)assert.ok(seen.has(s.b+'/'+s.lane),`nie erreicht: ${s.b}/${s.lane}`)}});
 
-test('Wildes Tippen stürzt oft, aber der Lauf endet immer sauber',()=>{
+test('Wildes Tippen: der Lauf endet immer sauber und nie unter null Herzen',()=>{
   let sd=5;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
   for(const bpm of TEMPI)for(let i=0;i<200;i++){const G=makeGame(bpm);for(let t=0;t<76*G.B;t+=1/60){const r=rnd();
     if(r<.04)G.press(t);else if(r<.06)G.steer(t,rnd()<.5?1:-1);else if(r<.1)G.release(t,Math.floor(rnd()*3)-1);else if(r<.12)G.doTrick(t,'up');else if(r<.13)G.early(t,t);
     G.step(t);assert.ok(Number.isFinite(G.figY(t))&&Number.isFinite(G.figZ(t)))}
-    assert.equal(G.tgt,null);assert.equal(G.hold,null)}});
+    assert.equal(G.tgt,null);assert.equal(G.hold,null);assert.ok(G.hearts>=0);assert.equal(G.dead,!G.hearts)}});

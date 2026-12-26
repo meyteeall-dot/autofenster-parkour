@@ -109,3 +109,7 @@ test('Wildes Tippen: der Lauf endet immer sauber und nie unter null Herzen',()=>
     if(r<.04)G.press(t);else if(r<.06)G.steer(t,rnd()<.5?1:-1);else if(r<.1)G.release(t,Math.floor(rnd()*3)-1);else if(r<.12)G.doTrick(t,'up');else if(r<.13)G.swipe(t,'down');else if(r<.14)G.lift();
     G.step(t);assert.ok(Number.isFinite(G.figY(t))&&Number.isFinite(G.figZ(t)))}
     assert.equal(G.tgt,null);assert.equal(G.hold,null);assert.ok(G.hearts>=0);assert.equal(G.dead,!G.hearts)}});
+
+test('Die Gelato-Fassung spielt nach denselben Regeln',()=>{
+  const rules=f=>readFileSync(new URL(`../${f}/index.html`,import.meta.url),'utf8').match(/<script id="rules">([\s\S]*?)<\/script>/)[1];
+  assert.equal(rules('gelato'),rules('steuerung'))});

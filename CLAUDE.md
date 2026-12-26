@@ -4,7 +4,8 @@ Rhythmusspiel: Tob, ein gezeichnetes Strichmännchen, macht Parkour neben dem fa
 
 - `prototype/index.html`: ursprünglicher Ein-Knopf-Prototyp. Referenz fürs Spielgefühl, nicht ändern.
 - `steuerung/index.html`: Experiment mit drei Ebenen, Wischen und Tricks. Regeln und Strecke stehen im Block `<script id="rules">`, ohne Grafik und Ton.
-- Vor jedem Update der Testseite `./version.sh` ausführen: Versionsnummer und Uhrzeit unten rechts
+- `gelato/index.html`: Kopie mit neuer Welt (Hafenstädtchen in der Dämmerung). Gleicher Regelblock wie `steuerung`, ein Test vergleicht beide. Grafikgrundsatz: Teures wird beim Laden in die Eckpunkte gebacken, pro Bild ein Shader, keine Schattenkarte, keine Nachbearbeitung über das ganze Bild
+- Vor jedem Update `./version.sh steuerung` oder `./version.sh gelato` ausführen: Versionsnummer und Uhrzeit unten rechts
 - Tests: `node --test` (keine Installation nötig)
 
 Reihenfolge und offene Entscheidungen stehen in `PLAN.md`.

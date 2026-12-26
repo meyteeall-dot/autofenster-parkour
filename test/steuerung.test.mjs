@@ -113,3 +113,15 @@ test('Wildes Tippen: der Lauf endet immer sauber und nie unter null Herzen',()=>
 test('Die Gelato-Fassung spielt nach denselben Regeln',()=>{
   const rules=f=>readFileSync(new URL(`../${f}/index.html`,import.meta.url),'utf8').match(/<script id="rules">([\s\S]*?)<\/script>/)[1];
   assert.equal(rules('gelato'),rules('steuerung'))});
+
+test('Zufallsspieler: unsinnige Eingaben bringen Figur und Zähler nie durcheinander',()=>{
+  let seed=7;const R=()=>(seed=seed*48271%2147483647)/2147483647,any=l=>l[R()*l.length|0];
+  for(let g=0;g<150;g++){const G=makeGame(TEMPI[g%3]);let y0,z0;
+    for(let now=0;now<74*G.B+2&&!G.dead;now+=1/60){const e=G.hold||G.tgt,k=R();
+      if(g%2&&e){if(G.hold?now>=e.t+e.len:now>=e.t-.04+R()*.08)G.hold?G.release(now,any([0,1,-1])):G.press(now,any([...G.dirs(e),0]))}
+      else if(k<.04)G.press(now,any([undefined,0,1,-1]));else if(k<.08)G.swipe(now,any(['up','down','left','right']));else if(k<.1)G.release(now,any([0,1,-1]));else if(k<.12)G.lift();
+      G.step(now);const y=G.figY(now),z=G.figZ(now);
+      assert.ok(y>=0&&y<14&&z<-3.5&&z>-14,`Spiel ${g}: Figur bei ${y}, ${z}`);
+      assert.ok(y0===undefined||Math.abs(y-y0)<1&&Math.abs(z-z0)<1.25,`Spiel ${g}: Figur springt bei ${now}`);
+      assert.ok(G.hearts>=0&&G.hearts<=3&&G.best>=G.combo);y0=y;z0=z}
+    assert.ok(G.dead||!G.tgt&&!G.hold,'Spiel hängt')}});

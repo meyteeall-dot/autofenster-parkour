@@ -45,7 +45,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #ver{position:absolute;right:max(20px,4vw);bottom:3px;z-index:1;font-size:11px;line-height:1.2;color:var(--soft)}
 #door svg{position:absolute;left:50%;top:110px;width:min(360px,80vw);transform:translateX(-50%)}
 </style>
-<div id="door"><small id="ver">v0.12 · 26.12.2026, 17:27</small><div id="hud"><div><span id="hearts" role="img" aria-label="3 von 3 Herzen"><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg></span></div><div id="bar"><i id="prog"></i></div><div><span class="num" id="combo">0</span>Serie</div></div>
+<div id="door"><small id="ver">v0.13 · 26.12.2026, 17:31</small><div id="hud"><div><span id="hearts" role="img" aria-label="3 von 3 Herzen"><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg><svg viewBox="0 0 32 30"><path d="M16 27C9 21 3 16 3 10c0-8 10-9 13-2 3-7 13-6 13 2 0 6-6 11-13 17z"/></svg></span></div><div id="bar"><i id="prog"></i></div><div><span class="num" id="combo">0</span>Serie</div></div>
 <svg viewBox="0 0 360 260" aria-hidden="true"><rect x="10" y="10" width="340" height="62" rx="31" fill="#141e23"/><rect x="24" y="16" width="312" height="34" rx="17" fill="#3c5059"/><circle cx="180" cy="160" r="26" fill="#141e23"/><g id="crank"><path d="M180 160L250 196" stroke="#4d646e" stroke-width="16" stroke-linecap="round"/><circle cx="250" cy="196" r="17" fill="#0d1417"/><circle cx="247" cy="192" r="11" fill="#5f7883"/></g><circle cx="180" cy="160" r="13" fill="#5f7883"/></svg></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script id="rules">
@@ -70,14 +70,14 @@ const arc=(y,h,d,p)=>y+(h-y)*p+4*(.7+1.3*d)*p*(1-p);
 function makeGame(bpm,on=()=>{}){
   const B=60/bpm,spots=TRACK.map(([b,lane,k,l=0])=>({b,lane,k,end:b+l,t:b*B,len:l*B,h:HIGH[k],z:LANE_Z[lane]})).sort((a,b)=>a.t-b.t);
   const G={B,spots,hearts:3,heal:0,dead:false,combo:0,best:0,perf:0,okay:0,miss:0,tricks:0,offs:[],tgt:spots[0],hold:null,pend:null,trick:null,bank:0,dive:false,
-    buf:null,fig:{m:'down',t:0,y:0,z:-7,rag:0,to:spots[0],end:spots[0].t}};
+    buf:null,due:null,fig:{m:'down',t:0,y:0,z:-7,rag:0,to:spots[0],end:spots[0].t}};
   const EARLY=Math.min(.25,.6*B);
   // Ziel in Richtung dir (1 hoch, 0 bleiben, -1 runter), von Spot s aus
   const option=G.option=(s,dir)=>{for(let l=s.lane+dir;l>=0&&l<3;l+=dir){const o=spots.find(e=>e.lane===l&&e.b>=s.end+1&&e.b<=s.end+REACH);if(o||!dir)return o}};
   const dirs=G.dirs=s=>[0,1,-1].filter(d=>option(s,d));
 
-  function judge(d,early){const p=Math.abs(d)<=PERF;G.slop=p?0:Math.sign(d); // -1 zu früh: stolpern, 1 zu spät: ausrutschen
-    p?G.perf++:G.okay++;G.combo++;G.best=Math.max(G.best,G.combo);if(!early)G.offs.push(d);on('judge',p,d);return p}
+  const slopOf=d=>Math.abs(d)<=PERF?0:Math.sign(d); // -1 zu früh: stolpern, 1 zu spät: ausrutschen
+  function judge(d,early){const p=Math.abs(d)<=PERF;G.slop=slopOf(d);p?G.perf++:G.okay++;G.combo++;G.best=Math.max(G.best,G.combo);if(!early)G.offs.push(d);on('judge',p,d);return p}
   // --- Bewegung: Jede Bahn hängt am Takt, nicht am Tippen. Wer ungenau tippt, wird weich auf die Bahn gezogen statt zu springen.
   // f.prev = vorige Bahn, gilt bis zum Taktschlag, wenn zu früh getippt wurde. f.off = Abweichung, die wie eine Feder ausklingt.
   const cur=G.cur=now=>{let f=G.fig;while(f.prev&&now<f.t)f=f.prev;return f};
@@ -109,16 +109,17 @@ function makeGame(bpm,on=()=>{}){
   function aim(now,s,dir){const o=option(s,dir)||option(s,0);if(!o)return fail(now,dir?'Da ist nichts':'Hier musst du wischen');
     if(o!==G.tgt)bend(now,()=>goTo(o));if(o.lane!==s.lane){G.dive=dir<0;on('steer',dir)}}
   function fail(now,why){const y=Y(now),z=Z(now),last=G.hold?G.hold.t+G.hold.len:G.pend?G.pend.t:G.tgt?.t??now;
-    G.miss++;G.combo=0;G.heal=0;G.hearts--;G.hold=G.pend=G.trick=G.buf=null;G.bank=0;G.dive=false;
+    G.miss++;G.combo=0;G.heal=0;G.hearts--;G.hold=G.pend=G.trick=G.buf=G.due=null;G.bank=0;G.dive=false;
     bend(now,()=>{G.fig={m:'down',t:now,y,z,rag:.7};goTo(spots.find(e=>e.t>last&&e.t>=now+1))});on('fail',why);
     if(!G.hearts){G.dead=true;G.tgt=null;on('dead',y,z)}}
 
   // Liefert 'land' (Taktschlag), 'air' (Geste in der Luft) oder null
+  const noWay=(s,dir)=>!s.len&&dirs(s).length>0&&!option(s,dir)&&!option(s,0);
   G.press=(now,dir,early)=>{if(G.pend)G.settle(now);const e=G.tgt;
     if(G.hold){if(dir)G.release(now,dir);return null}
     if(!e)return null;const d=now-e.t;
     if(d<-OK-1e-9){if(d>=-EARLY)G.buf={dir};return'air'} // etwas zu früh wird gemerkt und zählt als okay
-    G.buf=null;
+    G.buf=null;on('touch'); // altes Lob verschwindet, sobald neu getippt wird
     if(G.trick&&Math.max(now,e.t)<G.trick.end-.04){fail(now,'Trick nicht fertig');return null}
     const n=G.bank,name=G.trick?.name,dive=G.dive,rate=()=>{const p=judge(d,early);
       if(n){G.tricks+=n;if(G.hearts<3)G.heal+=n;on('bank',n>1?n+' Tricks':name);
@@ -127,7 +128,9 @@ function makeGame(bpm,on=()=>{}){
       if(dive)on('stomp');return p};
     // Muss hier gewischt werden, gibt es erst mit dem Wischer eine Wertung. Sonst käme "Perfekt" direkt vor dem Sturz
     if(!e.len&&dir===undefined&&dirs(e).length&&!option(e,0)){G.slop=0;launch(now,false,e);G.pend.rate=rate;return'land'}
-    const p=rate();
+    if(dir!==undefined&&noWay(e,dir))return fail(now,dir?'Falsche Richtung':'Hier musst du wischen'),null;
+    // Schiene: gelobt wird erst, wenn wirklich gehalten wird. Kurz antippen ist sonst "Perfekt" und gleich darauf ein Sturz
+    let p=false;if(e.len){G.slop=slopOf(d);G.due={t:now+.16,rate};on('grab',d)}else p=rate();
     if(e.len){G.hold=e;G.trick=null;G.bank=0;G.dive=false;
       bend(now,()=>{const f=cur(now);f.prev=null;G.fig={m:'slide',slop:G.slop,hit:Math.max(now,e.t),e,t:e.t,end:e.t+e.len,y:e.h,z:e.z,prev:now<e.t?f:null}})}
     else launch(now,p,e,dir);return'land'};
@@ -139,7 +142,8 @@ function makeGame(bpm,on=()=>{}){
     if(G.tgt&&!G.hold&&G.tgt.t-now<EARLY)G.buf={dir};else G.doTrick(now,k)};
   // Finger weg, bevor die Schiene da war
   G.lift=()=>{if(G.buf&&G.tgt?.len)G.buf=null};
-  G.release=(now,dir=0)=>{const e=G.hold;if(!e)return;const d=now-e.t-e.len;if(d<-REL)return fail(now,'Zu früh losgelassen');launch(now,judge(d),e,dir)};
+  G.release=(now,dir=0)=>{const e=G.hold;if(!e)return;const d=now-e.t-e.len;on('touch');if(d<-REL)return fail(now,'Zu früh losgelassen');G.due?.rate();G.due=null;
+    if(dirs(e).length&&!option(e,dir)&&!option(e,0))return fail(now,dir?'Falsche Richtung':'Hier musst du wischen');launch(now,judge(d),e,dir)};
   G.doTrick=(now,k)=>{if(G.fig.m!=='jump'||!G.tgt||G.pend||G.trick&&now<G.trick.end)return;G.bank++;G.trick={k,name:TRICKS[k],t:now,end:now+.75*B};on('trick',k)};
   // auto(spot, Richtungen) wählt beim Autopiloten den Weg
   G.step=(now,auto)=>{
@@ -149,6 +153,7 @@ function makeGame(bpm,on=()=>{}){
       if(G.hold)G.release(end,auto(e,dirs(e)));else G.press(end,e.len?0:auto(e,dirs(e))??0)}
     if(G.pend&&now>G.pend.t+Math.min(G.pend.rate?.2:.28,.55*B))G.settle(now);
     if(G.buf&&G.tgt&&now>=G.tgt.t-OK){const b=G.buf;G.buf=null;G.press(now,b.dir,true)}
+    if(G.due&&now>=G.due.t){const r=G.due.rate;G.due=null;r()}
     if(G.hold){if(now>G.hold.t+G.hold.len+REL)fail(now,'Zu lang gehalten')}
     else if(G.tgt&&now>G.tgt.t+OK)fail(now,'Verpasst, aufs Maul')};
   return G}
@@ -166,7 +171,9 @@ function hud(){if(mode==='demo')return;$('combo').textContent=G.combo;const h=$(
 function say(s,c){if(mode!=='demo')words.push({s,c,t:clk})}
 function puff(n,delay=0,x=0){for(let i=0;i<n;i++)dust.push({x,t:clk+delay,a:i*.55,s:40+i*9%60})}
 function on(type,a,b){
-  if(type==='judge'){say(a?'Perfekt':b<0?'Zu früh!':'Zu spät!',a?'#fff':b<0?'#ffd34d':'#b9a5ff');tick(a);if(!a)slip(b)}
+  if(type==='judge'){say(a?'Perfekt':b<0?'Zu früh!':'Zu spät!',a?'#fff':b<0?'#ffd34d':'#b9a5ff');if(!G.hold){tick(a);if(!a)slip(b)}}
+  if(type==='touch')words=[];
+  if(type==='grab'){tick(false);if(Math.abs(a)>PERF)slip(a)}
   if(type==='bank')say(a+'!','#ffd34d');
   if(type==='heart'){say('Herz zurück!','#ff5a4d');if(mode==='play')[660,880,1320].forEach((f,i)=>tone(f,ac.currentTime+i*.08,.2,.16,'sine'))}
   if(type==='trick')whoosh(700,2400);

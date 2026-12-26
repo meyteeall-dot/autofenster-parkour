@@ -45,13 +45,19 @@ test('Pflicht-Wischer: nur tippen oder falsch wischen ist ein Sturz',()=>{
   G=makeGame(130);e=upTo(G,8);G.press(e.t);G.steer(e.t+.05,-1);assert.equal(G.miss,1);assert.equal(G.pend,null)});
 
 test('Wisch-Stelle: Wertung kommt erst mit dem Wischer, nie "Perfekt" vor dem Sturz',()=>{
-  const play=()=>{const log=[],G=makeGame(130,(t,a)=>log.push(t==='judge'?a?'perfekt':'okay':t)),e=upTo(G,8);log.length=0;return{log,G,e}};
+  const play=()=>{const log=[],G=makeGame(130,(t,a)=>t!=='touch'&&log.push(t==='judge'?a?'perfekt':'okay':t)),e=upTo(G,8);log.length=0;return{log,G,e}};
   let{log,G,e}=play();G.press(e.t);assert.deepEqual(log,[]);G.settle(e.t+.06);assert.deepEqual(log,['fail']); // getippt und losgelassen: sofort Sturz
   ({log,G,e}=play());G.press(e.t);G.steer(e.t+.06,1);assert.deepEqual(log,['perfekt','steer']);assert.equal(G.fig.flip,true);
   ({log,G,e}=play());G.press(e.t+.1);G.steer(e.t+.15,1);assert.deepEqual(log,['okay','steer']);assert.equal(G.fig.slop,1);
   ({log,G,e}=play());G.press(e.t);G.steer(e.t+.06,-1);assert.deepEqual(log,['fail']);
   // Trick davor zählt erst mit dem Wischer
   ({log,G,e}=play());const n=G.tricks;G.doTrick(G.fig.t+.15,'up');G.press(e.t);assert.equal(G.tricks,n);G.steer(e.t+.05,1);assert.equal(G.tricks,n+1)});
+
+test('Nie Lob direkt vor einem Sturz, auch nicht auf Schienen und mit Tasten',()=>{
+  const at=(beat)=>{const log=[],G=makeGame(130,t=>log.push(t)),e=upTo(G,beat);log.length=0;return{log,G,e}};
+  let{log,G,e}=at(16);G.press(e.t);G.step(e.t+.09);G.release(e.t+.09);assert.ok(!log.includes('judge'));assert.equal(G.miss,1);
+  ({log,G,e}=at(16));G.press(e.t);G.step(e.t+.17);assert.ok(log.includes('judge'));assert.equal(G.combo>0,true);
+  for(const dir of[0,-1]){({log,G,e}=at(8));G.press(e.t,dir);assert.ok(!log.includes('judge'));assert.equal(G.miss,1)}});
 
 test('Halten: Loslassen bis 180 ms, sonst Sturz; Wegwischen wechselt die Ebene',()=>{
   const run=(d,dir)=>{const G=makeGame(130),e=upTo(G,16);G.press(e.t);assert.equal(G.hold,e);G.release(e.t+e.len+d,dir);return G};
@@ -70,7 +76,7 @@ test('Drei Herzen: zwei Stürze gehen weiter, der dritte ist das Ende',()=>{
   assert.equal(G.press(30),null);G.step(40);assert.equal(G.miss,3)});
 
 test('Drei Tricks ohne Sturz bringen genau ein Herz zurück, ein Sturz setzt den Zähler zurück',()=>{
-  const G=makeGame(130),trickTo=()=>{while(!G.hold&&G.tgt.t-G.fig.t<1.9*G.B||G.fig.m!=='jump'||G.hold)hop();const n=G.tricks;G.doTrick(G.fig.t+.15,'up');hop();assert.equal(G.tricks,n+1)};
+  const G=makeGame(130),trickTo=()=>{while(!G.hold&&G.tgt.t-G.fig.t<1.9*G.B||G.fig.m!=='jump'||G.hold)hop();const n=G.tricks;G.doTrick(G.fig.t+.15,'up');hop();if(G.hold)G.step(G.hold.t+.17);assert.equal(G.tricks,n+1)};
   const hop=()=>{const e=G.hold||G.tgt,d=G.dirs(e)[0]??0;G.hold?G.release(e.t+e.len,d):G.press(e.t,d)};
   trickTo();assert.equal(G.hearts,3);assert.equal(G.heal,0);
   const fall=()=>G.step((G.hold?G.hold.t+G.hold.len+.2:G.tgt.t+.16));

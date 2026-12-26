@@ -14,6 +14,7 @@ Reihenfolge und offene Entscheidungen stehen in `PLAN.md`.
 - Zeitfenster: perfekt ±60 ms, okay ±150 ms, Loslassen bis ±180 ms. Es zählt das Aufsetzen des Fingers, nicht das Wischen. Bis 250 ms zu früh wird vorgemerkt und zählt als okay
 - Bewegung hängt am Takt, nicht am Tippen: Die Figur darf nie stillstehen oder springen, dafür gibt es einen Test
 - 130, 155, 180 BPM; Fahrt = 27 m/s * BPM / 155
+- Nie Lob direkt vor einem Sturz: gewertet wird erst, wenn die Eingabe vollständig ist (gewischt oder wirklich gehalten)
 - Unsaubere Treffer sieht man: zu früh = stolpern, zu spät = ausrutschen, danach fängt er sich. Perfekt bleibt sauber
 - Kamera steht während der Fahrt fest: kein Zoom, kein Wackeln, kein Mitnicken. Nur beim Tod lehnt sie sich raus
 - Sprungkurven, schrumpfender Ring, gepunktete Flugbahn, Salto bei perfekt

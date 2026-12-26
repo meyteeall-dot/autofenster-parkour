@@ -9,8 +9,27 @@ const upTo=(G,beat,pick=(e,d)=>d[0])=>{while((G.hold||G.tgt).b!==beat){const e=G
 
 test('Zeitfenster: perfekt 60 ms, okay 150 ms, davor Luft, danach verpasst',()=>{
   for(const[d,perf,okay]of[[.059,1,0],[-.059,1,0],[.061,0,1],[-.149,0,1]]){const G=makeGame(130);assert.equal(G.press(G.tgt.t+d),'land');assert.deepEqual([G.perf,G.okay],[perf,okay])}
-  let G=makeGame(130);assert.equal(G.press(G.tgt.t-.16),'air');G.early(G.tgt.t-.1,G.tgt.t-.16);assert.equal(G.miss,1);
-  G=makeGame(130);G.step(G.tgt.t+.151);assert.equal(G.miss,1);assert.ok(G.tgt,'Lauf geht weiter')});
+  const G=makeGame(130);G.step(G.tgt.t+.151);assert.equal(G.miss,1);assert.ok(G.tgt,'Lauf geht weiter')});
+
+test('Etwas zu früh getippt oder gewischt wird gemerkt und zählt als okay',()=>{
+  let G=makeGame(130),e=G.tgt;assert.equal(G.press(e.t-.2),'air');G.step(e.t-.16);assert.equal(G.okay,0);G.step(e.t-.149);assert.equal(G.okay,1);assert.equal(G.offs.length,0);
+  G=makeGame(130);e=upTo(G,8);G.press(e.t-.22);G.swipe(e.t-.18,'up');G.step(e.t-.14);assert.equal(G.miss,0);assert.equal(G.tgt.lane,2);
+  G=makeGame(130);e=G.tgt;G.press(e.t-.3);G.step(e.t-.1);assert.equal(G.okay,0,'viel zu früh zählt nicht')});
+
+test('Schiene: früh gehalten greift, früh wieder losgelassen nicht',()=>{
+  let G=makeGame(130),e=upTo(G,16);G.press(e.t-.2);G.step(e.t-.14);assert.equal(G.hold,e);
+  G=makeGame(130);e=upTo(G,16);G.press(e.t-.2);G.lift();G.step(e.t-.14);assert.equal(G.hold,null)});
+
+test('Figur steht nie in der Luft still und springt nie, egal wie ungenau getippt wird',()=>{
+  let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647,h=1/240;
+  for(const bpm of TEMPI)for(let r=0;r<40;r++){const G=makeGame(bpm);let plan=null,sw=null,y0=0,z0=0;
+    for(let t=0;t<74*G.B&&(G.hold||G.tgt);t+=h){const e=G.hold||G.tgt,end=G.hold?e.t+e.len:e.t;
+      if(plan?.e!==e||plan.end!==end)plan={e,end,at:end+(rnd()-.5)*.34,d:G.dirs(e)[Math.floor(rnd()*G.dirs(e).length)]??0};
+      if(sw&&t>=sw.at){G.steer(t,sw.d);sw=null}
+      if(!plan.done&&t>=plan.at){plan.done=true;if(G.hold)G.release(t,plan.d);else{G.press(t);if(plan.d)sw={at:t+.1,d:plan.d}}}
+      G.step(t);const y=G.figY(t),z=G.figZ(t),v=Math.hypot(y-y0,z-z0)/h;
+      if(t>1)assert.ok(v<50,`Sprung bei ${t}: ${v} m/s`);
+      if(t>1&&G.cur(t).m==='jump'&&y>.3)assert.ok(v>0,`steht still bei ${t}`);y0=y;z0=z}}});
 
 test('Wischen kurz nach dem Tippen lenkt um, die Figur springt dabei nicht',()=>{
   const G=makeGame(130),e=upTo(G,8);assert.deepEqual(G.dirs(e),[1]);
@@ -18,7 +37,7 @@ test('Wischen kurz nach dem Tippen lenkt um, die Figur springt dabei nicht',()=>
   assert.equal(G.tgt.lane,2);assert.equal(G.miss,0);assert.ok(Math.abs(G.figY(now)-y)<1e-9&&Math.abs(G.figZ(now)-z)<1e-9)});
 
 test('Pflicht-Wischer: nur tippen oder falsch wischen ist ein Sturz',()=>{
-  let G=makeGame(130),e=upTo(G,8);G.press(e.t);G.step(e.t+.21);assert.equal(G.miss,1);
+  let G=makeGame(130),e=upTo(G,8);G.press(e.t);G.step(e.t+.3);assert.equal(G.miss,1);
   G=makeGame(130);e=upTo(G,8);G.press(e.t);G.steer(e.t+.05,-1);assert.equal(G.miss,1);assert.equal(G.pend,null)});
 
 test('Halten: Loslassen bis 180 ms, sonst Sturz; Wegwischen wechselt die Ebene',()=>{
@@ -56,9 +75,11 @@ test('Autopilot schafft zufällige Wege bei jedem Tempo fehlerfrei und kommt an 
       assert.equal(G.miss,0);assert.equal(last.k,'stop');for(const s of G.spots)if(seen.has(s))seen.add(s.b+'/'+s.lane)}
     for(const s of makeGame(bpm).spots)assert.ok(seen.has(s.b+'/'+s.lane),`nie erreicht: ${s.b}/${s.lane}`)}});
 
+test('Vor dem Start steht die Figur am Boden',()=>{const G=makeGame(130);for(const t of[-9,-.2,0])assert.equal(G.figY(t),0)});
+
 test('Wildes Tippen: der Lauf endet immer sauber und nie unter null Herzen',()=>{
   let sd=5;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
   for(const bpm of TEMPI)for(let i=0;i<200;i++){const G=makeGame(bpm);for(let t=0;t<76*G.B;t+=1/60){const r=rnd();
-    if(r<.04)G.press(t);else if(r<.06)G.steer(t,rnd()<.5?1:-1);else if(r<.1)G.release(t,Math.floor(rnd()*3)-1);else if(r<.12)G.doTrick(t,'up');else if(r<.13)G.early(t,t);
+    if(r<.04)G.press(t);else if(r<.06)G.steer(t,rnd()<.5?1:-1);else if(r<.1)G.release(t,Math.floor(rnd()*3)-1);else if(r<.12)G.doTrick(t,'up');else if(r<.13)G.swipe(t,'down');else if(r<.14)G.lift();
     G.step(t);assert.ok(Number.isFinite(G.figY(t))&&Number.isFinite(G.figZ(t)))}
     assert.equal(G.tgt,null);assert.equal(G.hold,null);assert.ok(G.hearts>=0);assert.equal(G.dead,!G.hearts)}});

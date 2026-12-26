@@ -14,12 +14,12 @@ Ein Kind sitzt auf der Rückbank und stellt sich draußen ein Strichmännchen vo
 
 # Punkt 1: Spielgefühl
 
-## 1.1 Plattform entscheiden (offen, blockiert den Rest)
-Vorschlag: der Weg von Geometry Dash. Handy und Tablet zuerst, dazu PC. Ein Spiel, überall dieselben Level.
+## 1.1 Plattform (entschieden: Handy, Tablet, PC)
+Der Weg von Geometry Dash. Handy und Tablet zuerst, dazu PC. Ein Spiel, überall dieselben Level.
 
 | Weg | Dafür | Dagegen |
 |---|---|---|
-| **Handy, Tablet, PC** (Vorschlag) | Ein Code für alle, sofort per Link testbar, eigene Songs möglich | Steuerung muss auf einen Daumen passen |
+| **Handy, Tablet, PC** (gewählt) | Ein Code für alle, sofort per Link testbar, eigene Songs möglich | Steuerung muss auf einen Daumen passen |
 | Nur PC | Viele Tasten, meiste Grafikleistung | Verliert Handy und Tablet, wo Tippen und Wischen am natürlichsten sind |
 | Roblox | Großes junges Publikum, Mehrspieler eingebaut | Komplett neu bauen. Spieler können nicht einfach eigene Songdateien einlegen, damit fällt das Endziel weg |
 | Konsole | Wohnzimmer | Anderes Fundament nötig, etwa Unity oder Godot. Müsste vor Punkt 3 feststehen |
@@ -47,9 +47,11 @@ Vermutung, warum es sich noch nicht richtig anfühlt: Jedes Ding spielt sich gle
 Jede wird einzeln gespielt und bekommt ein Ja oder Nein. Was keinen Spaß macht, fliegt raus.
 
 ## 1.4 Reaktion auf jede Eingabe
-- Wischen auf dem iPad prüfen: Schwelle, Verzögerung, falsch erkannte Richtungen
-- Landung, Absprung und Perfekt müssen sich in Bild und Ton klar unterscheiden
-- Sicht: Kein Holm und keine Kopfstütze darf ein Ziel im entscheidenden Moment verdecken
+- [x] Figur friert nicht mehr ein und springt nicht mehr, wenn man ungenau tippt
+- [x] Zu frühe Eingaben werden vorgemerkt statt bestraft
+- [ ] Wischen auf dem iPad prüfen: Schwelle, Verzögerung, falsch erkannte Richtungen
+- [ ] Landung, Absprung und Perfekt müssen sich in Bild und Ton klar unterscheiden
+- [ ] Sicht: Kein Holm und keine Kopfstütze darf ein Ziel im entscheidenden Moment verdecken
 
 ## 1.5 Risiko und Belohnung
 - [x] Drei Herzen, beim dritten Sturz Ragdoll-Tod
@@ -57,7 +59,6 @@ Jede wird einzeln gespielt und bekommt ein Ja oder Nein. Was keinen Spaß macht,
 - [ ] Prüfen, ob das zu leicht oder zu schwer ist
 
 ## Fertig, wenn
-- die Plattform feststeht
 - mindestens drei der fünf neuen Mechaniken ein Ja haben
 - jemand, der das Spiel nicht kennt, die Steuerung ohne Erklärung in einer Fahrt versteht
 - man nach einem Tod von selbst auf „Nochmal“ drückt

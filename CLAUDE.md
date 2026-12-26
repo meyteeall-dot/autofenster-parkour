@@ -10,7 +10,8 @@ Reihenfolge und offene Entscheidungen stehen in `PLAN.md`.
 
 ## Muss erhalten bleiben
 - Tippen = Sprung, Halten = Slide, Loslassen = Absprung. Neu dazu: hoch/runter wischen = Ebene wechseln, in der Luft wischen = Trick
-- Zeitfenster: perfekt ±60 ms, okay ±150 ms, Loslassen bis ±180 ms. Es zählt das Aufsetzen des Fingers, nicht das Wischen
+- Zeitfenster: perfekt ±60 ms, okay ±150 ms, Loslassen bis ±180 ms. Es zählt das Aufsetzen des Fingers, nicht das Wischen. Bis 250 ms zu früh wird vorgemerkt und zählt als okay
+- Bewegung hängt am Takt, nicht am Tippen: Die Figur darf nie stillstehen oder springen, dafür gibt es einen Test
 - 130, 155, 180 BPM; Fahrt = 27 m/s * BPM / 155
 - Kamera, Sprungkurven, schrumpfender Ring, gepunktete Flugbahn, Salto bei perfekt
 - Kein Highscore-Spiel: keine Punkte, keine Rekorde

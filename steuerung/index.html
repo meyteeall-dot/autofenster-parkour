@@ -69,40 +69,71 @@ const arc=(y,h,d,p)=>y+(h-y)*p+4*(.7+1.3*d)*p*(1-p);
 function makeGame(bpm,on=()=>{}){
   const B=60/bpm,spots=TRACK.map(([b,lane,k,l=0])=>({b,lane,k,end:b+l,t:b*B,len:l*B,h:HIGH[k],z:LANE_Z[lane]})).sort((a,b)=>a.t-b.t);
   const G={B,spots,hearts:3,heal:0,dead:false,combo:0,best:0,perf:0,okay:0,miss:0,tricks:0,offs:[],tgt:spots[0],hold:null,pend:null,trick:null,bank:0,dive:false,
-    fig:{m:'down',t:0,y:0,z:-7,rag:0}};
+    buf:null,fig:{m:'down',t:0,y:0,z:-7,rag:0,to:spots[0],end:spots[0].t}};
+  const EARLY=Math.min(.25,.6*B);
   // Ziel in Richtung dir (1 hoch, 0 bleiben, -1 runter), von Spot s aus
   const option=G.option=(s,dir)=>{for(let l=s.lane+dir;l>=0&&l<3;l+=dir){const o=spots.find(e=>e.lane===l&&e.b>=s.end+1&&e.b<=s.end+REACH);if(o||!dir)return o}};
   const dirs=G.dirs=s=>[0,1,-1].filter(d=>option(s,d));
 
-  function judge(d){const p=Math.abs(d)<=PERF;p?G.perf++:G.okay++;G.combo++;G.best=Math.max(G.best,G.combo);G.offs.push(d);on('judge',p,d);return p}
-  function jumpFrom(now){G.fig={...G.fig,m:'jump',t:now,y:G.figY(now),z:G.figZ(now)}}
+  function judge(d,early){const p=Math.abs(d)<=PERF;p?G.perf++:G.okay++;G.combo++;G.best=Math.max(G.best,G.combo);if(!early)G.offs.push(d);on('judge',p,d);return p}
+  // --- Bewegung: Jede Bahn hängt am Takt, nicht am Tippen. Wer ungenau tippt, wird weich auf die Bahn gezogen statt zu springen.
+  // f.prev = vorige Bahn, gilt bis zum Taktschlag, wenn zu früh getippt wurde. f.off = Abweichung, die wie eine Feder ausklingt.
+  const cur=G.cur=now=>{let f=G.fig;while(f.prev&&now<f.t)f=f.prev;return f};
+  const downTimes=G.downTimes=f=>{const r=f.t+Math.min(f.rag,(f.end-f.t)*.7);return[r,Math.max(r,f.end-.5)]};
+  function baseY(f,now){const h=f.to?f.to.h:0,late=Math.max(0,now-f.end),drop=12*late*late; // verpasst: er fällt weiter, statt in der Luft zu stehen
+    if(f.m==='slide')return f.e.h-sag(f.e,now)-drop;
+    if(f.m==='jump'){const d=f.end-f.t;return now>=f.end?h-drop:arc(f.y,h,d,(now-f.t)/d)}
+    const[r,j]=downTimes(f);
+    if(f.rag&&now<r){const p=(now-f.t)/(r-f.t);if(p<.55)return f.y*(1-(p/.55)**2);const q=p<.8?(p-.55)/.25:(p-.8)/.2;return(p<.8?.45:.15)*4*q*(1-q)}
+    if(now<j||!f.to)return 0;
+    if(now>=f.end)return h-drop;
+    const p=(now-j)/(f.end-j);return h*p+4*1.1*p*(1-p)}
+  function baseZ(f,now){if(f.m==='slide'||!f.to)return f.z;const a=f.m==='jump'?f.t:downTimes(f)[1];
+    return f.z+(f.to.z-f.z)*Math.min(1,Math.max(0,(now-a)/Math.max(.05,f.end-a)))}
+  const spring=(x,v,t)=>(x+(v+17*x)*t)*Math.exp(-17*t);
+  const Y=G.figY=now=>{const f=cur(now),o=f.off;return Math.max(0,baseY(f,now)+(o?spring(o.y,o.vy,now-o.t):0))};
+  const Z=G.figZ=now=>{const f=cur(now),o=f.off;return baseZ(f,now)+(o?spring(o.z,o.vz,now-o.t):0)};
+  // Bahn wechseln, ohne dass Ort oder Tempo springen
+  function bend(now,change){const e=.004,y=Y(now),z=Z(now),vy=(y-Y(now-e))/e,vz=(z-Z(now-e))/e;change();const f=G.fig;f.off=null;
+    if(now>=f.t){const a=baseY(f,now),b=baseZ(f,now);f.off={t:now,y:y-a,z:z-b,vy:vy-(baseY(f,now+e)-a)/e,vz:vz-(baseZ(f,now+e)-b)/e}}
+    else{const p=f.prev,o=p.off,q=k=>o?spring(o[k],o['v'+k],f.t-o.t):0;f.off={t:f.t,y:baseY(p,f.t)+q('y')-baseY(f,f.t),z:baseZ(p,f.t)+q('z')-baseZ(f,f.t),vy:0,vz:0}}} // Rest der alten Korrektur mitnehmen
+  const goTo=o=>{G.tgt=o||null;const f=G.fig;f.to=G.tgt;f.end=o?o.t:f.t+.9};
+
   // dir undefined: Finger ist gerade erst unten, die Richtung kommt vielleicht noch (steer oder settle)
-  function launch(now,flip,s,dir){jumpFrom(now);G.fig.flip=flip;G.fig.t0=now;G.hold=G.trick=null;G.bank=0;G.dive=false;
-    const any=dirs(s);if(!any.length){G.tgt=null;return}
-    if(dir===undefined){G.tgt=option(s,any[0]);G.pend={s,t:now};return}
-    aim(now,s,dir)}
+  function launch(now,flip,s,dir){const any=dirs(s),t=s.t+s.len;G.hold=G.trick=null;G.bank=0;G.dive=false;
+    bend(now,()=>{const p=cur(now);p.prev=null;G.fig={m:'jump',t,y:s.h,z:s.z,flip,prev:now<t?p:null};goTo(any.length?option(s,any[0]):null)});
+    if(!any.length)return;
+    if(dir===undefined)G.pend={s,t:now};else aim(now,s,dir)}
   function aim(now,s,dir){const o=option(s,dir)||option(s,0);if(!o)return fail(now,dir?'Da ist nichts':'Hier musst du wischen');
-    G.tgt=o;if(o.lane!==s.lane){G.dive=dir<0;on('steer',dir)}}
-  function fail(now,why){const y=G.figY(now),z=G.figZ(now),last=G.hold?G.hold.t+G.hold.len:G.pend?G.pend.t:G.tgt?.t??now;
-    G.miss++;G.combo=0;G.heal=0;G.hearts--;G.hold=G.pend=G.trick=null;G.bank=0;G.dive=false;
-    G.tgt=spots.find(e=>e.t>last&&e.t>=now+.45)||null;G.fig={m:'down',t:now,y,z,rag:.6};on('fail',why);
+    if(o!==G.tgt)bend(now,()=>goTo(o));if(o.lane!==s.lane){G.dive=dir<0;on('steer',dir)}}
+  function fail(now,why){const y=Y(now),z=Z(now),last=G.hold?G.hold.t+G.hold.len:G.pend?G.pend.t:G.tgt?.t??now;
+    G.miss++;G.combo=0;G.heal=0;G.hearts--;G.hold=G.pend=G.trick=G.buf=null;G.bank=0;G.dive=false;
+    bend(now,()=>{G.fig={m:'down',t:now,y,z,rag:.7};goTo(spots.find(e=>e.t>last&&e.t>=now+1))});on('fail',why);
     if(!G.hearts){G.dead=true;G.tgt=null;on('dead',y,z)}}
 
   // Liefert 'land' (Taktschlag), 'air' (Geste in der Luft) oder null
-  G.press=(now,dir)=>{if(G.pend)G.settle(now);const e=G.tgt;
+  G.press=(now,dir,early)=>{if(G.pend)G.settle(now);const e=G.tgt;
     if(G.hold){if(dir)G.release(now,dir);return null}
-    if(!e)return null;const d=now-e.t;if(d<-OK)return'air';
-    if(G.trick&&now<G.trick.end-.04){fail(now,'Trick nicht fertig');return null}
-    const n=G.bank,name=G.trick?.name,dive=G.dive,p=judge(d);
+    if(!e)return null;const d=now-e.t;
+    if(d<-OK-1e-9){if(d>=-EARLY)G.buf={dir};return'air'} // etwas zu früh wird gemerkt und zählt als okay
+    G.buf=null;
+    if(G.trick&&Math.max(now,e.t)<G.trick.end-.04){fail(now,'Trick nicht fertig');return null}
+    const n=G.bank,name=G.trick?.name,dive=G.dive,p=judge(d,early);
     if(n){G.tricks+=n;if(G.hearts<3)G.heal+=n;on('bank',n>1?n+' Tricks':name);
       // Drei Tricks ohne Sturz bringen ein verlorenes Herz zurück
       if(G.heal>=3){G.heal=0;G.hearts++;on('heart')}}
     if(dive)on('stomp');
-    if(e.len){G.hold=e;G.trick=null;G.bank=0;G.dive=false;G.fig={m:'slide',t:now,z:e.z}}else launch(now,p,e,dir);return'land'};
-  G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung');G.pend=null;jumpFrom(now);aim(now,s,dir)};
+    if(e.len){G.hold=e;G.trick=null;G.bank=0;G.dive=false;
+      bend(now,()=>{const f=cur(now);f.prev=null;G.fig={m:'slide',e,t:e.t,end:e.t+e.len,y:e.h,z:e.z,prev:now<e.t?f:null}})}
+    else launch(now,p,e,dir);return'land'};
+  G.steer=(now,dir)=>{if(!G.pend)return;const s=G.pend.s;if(!option(s,dir)&&!option(s,0))return fail(now,'Falsche Richtung');G.pend=null;aim(now,s,dir)};
   G.settle=now=>{if(!G.pend)return;if(!option(G.pend.s,0))return fail(now,'Hier musst du wischen');G.pend=null};
-  // Kurz vor dem Ziel getippt, ohne zu wischen
-  G.early=(now,at)=>{if(G.tgt&&!G.hold&&at-G.tgt.t>-.3&&at-G.tgt.t<-OK)fail(now,'Zu früh, aufs Maul')};
+  // Wischen: direkt nach dem Taktschlag lenken, kurz davor vormerken, sonst Trick
+  G.swipe=(now,k)=>{const dir=k==='up'?1:k==='down'?-1:0;
+    if(G.pend)return dir?G.steer(now,dir):G.settle(now);
+    if(G.tgt&&!G.hold&&G.tgt.t-now<EARLY)G.buf={dir};else G.doTrick(now,k)};
+  // Finger weg, bevor die Schiene da war
+  G.lift=()=>{if(G.buf&&G.tgt?.len)G.buf=null};
   G.release=(now,dir=0)=>{const e=G.hold;if(!e)return;const d=now-e.t-e.len;if(d<-REL)return fail(now,'Zu früh losgelassen');launch(now,judge(d),e,dir)};
   G.doTrick=(now,k)=>{if(G.fig.m!=='jump'||!G.tgt||G.pend||G.trick&&now<G.trick.end)return;G.bank++;G.trick={k,name:TRICKS[k],t:now,end:now+.75*B};on('trick',k)};
   // auto(spot, Richtungen) wählt beim Autopiloten den Weg
@@ -111,20 +142,10 @@ function makeGame(bpm,on=()=>{}){
       if(f.m==='jump'&&!G.trick&&e.t-f.t>1.9*B&&now>=f.t+.15)G.doTrick(f.t+.15,['up','right','down','left'][e.b%4]);
       if(now<end)return;
       if(G.hold)G.release(end,auto(e,dirs(e)));else G.press(end,e.len?0:auto(e,dirs(e))??0)}
-    if(G.pend&&now>G.pend.t+.2)G.settle(now);
+    if(G.pend&&now>G.pend.t+Math.min(.28,.55*B))G.settle(now);
+    if(G.buf&&G.tgt&&now>=G.tgt.t-OK){const b=G.buf;G.buf=null;G.press(now,b.dir,true)}
     if(G.hold){if(now>G.hold.t+G.hold.len+REL)fail(now,'Zu lang gehalten')}
     else if(G.tgt&&now>G.tgt.t+OK)fail(now,'Verpasst, aufs Maul')};
-
-  const downTimes=G.downTimes=end=>{const f=G.fig,r=f.t+Math.min(f.rag,(end-f.t)*.5);return[r,Math.max(r,end-.5)]};
-  G.figY=now=>{const n=G.tgt,f=G.fig;if(f.m==='slide')return G.hold.h-sag(G.hold,now);
-    const end=n?n.t:f.t+.9,h=n?n.h:0;
-    if(f.m==='jump'){const d=Math.max(.05,end-f.t);return arc(f.y,h,d,Math.min(1,(now-f.t)/d))}
-    const[r,j]=downTimes(end);
-    if(now<r){const p=Math.min(1,(now-f.t)/(.6*(r-f.t)||1));return f.y*(1-p*p)}
-    if(now<j||!n)return 0;
-    const p=Math.min(1,(now-j)/(end-j));return h*p+4*1.1*p*(1-p)};
-  G.figZ=now=>{const n=G.tgt,f=G.fig;if(f.m==='slide'||!n)return f.z;const a=f.m==='jump'?f.t:downTimes(n.t)[1];
-    return f.z+(n.z-f.z)*Math.min(1,Math.max(0,(now-a)/Math.max(.05,n.t-a)))};
   return G}
 </script>
 <script>
@@ -134,7 +155,7 @@ const still=matchMedia('(prefers-reduced-motion:reduce)').matches,TAU=Math.PI*2;
 const UP='#6fe3ff',DOWN='#ff8fc4',dirColor=d=>d>0?UP:d<0?DOWN:'#fff';
 let BPM=130,B,V,LAST,ev,G; // V = Fahrt in Metern pro Sekunde
 let clk,words,dust,trail,mode='demo',cal=0,seen=0,shake=0,kick=0,led=null;
-const newGame=()=>{G=makeGame(BPM,on);ev=G.spots;ptrs.clear();holdKey=null};
+const newGame=()=>{G=makeGame(BPM,on);ev=G.spots;ptrs.clear();owner=null};
 function reset(){newGame();clk=still?1.9:0;led=null;words=[];dust=[];trail=[];body=null;hud()}
 function hud(){if(mode==='demo')return;$('combo').textContent=G.combo;const h=$('hearts');h.setAttribute('aria-label',G.hearts+' von 3 Herzen');[...h.children].forEach((x,i)=>{x.classList.toggle('lost',i>=G.hearts);x.style.fill=i===G.hearts&&G.heal?`color-mix(in srgb,#ff5a4d ${G.heal*30}%,#0d1417)`:''})}
 function say(s,c){if(mode!=='demo')words.push({s,c,t:clk})}
@@ -146,10 +167,10 @@ function on(type,a,b){
   if(type==='trick')whoosh(700,2400);
   if(type==='steer'){if(!still)kick=a;whoosh(a>0?300:1200,a>0?1500:200)}
   if(type==='stomp'){puff(8);if(!still)shake=.45;thud()}
-  if(type==='fail'){say(a,'#ff6a4d');shake=still?0:1;thud();puff(12,.25)}
+  if(type==='fail'){say(a,'#ff6a4d');shake=still?0:1;hurt=clk;thud();puff(12,.25)}
   if(type==='dead'&&mode==='play')die(a,b);
   hud()}
-const ptrs=new Map();let holdKey=null;
+const ptrs=new Map();let owner=null;
 
 // --- Ton: alles hängt an der Audio-Uhr
 let ac,out,t0,noise,beat16;
@@ -189,7 +210,7 @@ function pause(){if(mode!=='play')return;mode='pause';ac.suspend();$('head').tex
 // Punkte und Stäbe in Metern, x relativ zum Auto. Der Boden läuft also mit -V.
 const STICKS=[[0,1],[1,2],[0,2],[2,3],[3,4],[2,5],[5,6],[1,7],[7,8],[1,9],[9,10]],HOPS=[4.8,3.8,2.7,1.6],DEATH=4.2,BACK=.9; // danach setzt sich der Fahrgast in BACK Sekunden wieder hin
 let body=null;
-function die(y,z){mode='dead';ptrs.clear();holdKey=null;out.gain.setValueAtTime(.55,ac.currentTime);out.gain.linearRampToValueAtTime(.001,ac.currentTime+4);
+function die(y,z){mode='dead';ptrs.clear();owner=null;out.gain.setValueAtTime(.55,ac.currentTime);out.gain.linearRampToValueAtTime(.001,ac.currentTime+4);
   body={pts:P.open.map(([a,b])=>({x:a*U,y:y+.1-b*U,vx:0,vy:0})),z,t:0,acc:0,hits:0,last:-1,at:clk/LAST,len:STICKS.map(([a,b])=>Math.hypot(P.open[a][0]-P.open[b][0],P.open[a][1]-P.open[b][1])*U)};
   spin(-6,0,9)}
 // Ganzen Körper werfen: Steigen, Tempo relativ zum Auto, Drehung
@@ -206,24 +227,23 @@ function tumble(dt){const o=body,h=1/120;o.t+=dt;clk+=dt;if(o.t>DEATH+(still?0:B
     else if(ground&&vx+V>1.5&&Math.random()<.15)dust.push({x:o.pts[2].x,t:clk,a:Math.random()*3,s:45})}}
 
 // --- Eingabe: der Takt zählt beim Aufsetzen des Fingers, die Richtung darf kurz danach kommen
-const SWIPE=22,inputNow=()=>clk+Math.min(.05,(performance.now()-seen)/1000);
+// Der Zeitstempel des Ereignisses zählt, nicht der Moment, in dem der Browser dazu kommt
+const SWIPE=14,inputNow=e=>clk+Math.min(.05,Math.max(-.05,(e.timeStamp-seen)/1000));
 $('go').onclick=start;
 function setTempo(b){if(mode==='dead')mode='demo';BPM=b;B=60/b;V=27*b/155;LAST=74*B;newGame();dress();reset();for(const x of $('tempo').children)x.setAttribute('aria-pressed',+x.dataset.b===b)}
 $('tempo').onclick=e=>{const b=+e.target.dataset?.b;if(b)setTempo(b)};
-addEventListener('pointerdown',e=>{if(mode!=='play'||e.button)return;e.preventDefault();const now=inputNow(),kind=G.press(now);
-  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,at:now,kind,hold:kind==='land'&&!!G.hold,path:[[now,e.clientY]]})});
-addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p||mode!=='play')return;const now=inputNow();
+addEventListener('pointerdown',e=>{if(mode!=='play'||e.button)return;e.preventDefault();const now=inputNow(e);G.press(now);owner=e.pointerId;ptrs.set(owner,{x:e.clientX,y:e.clientY,path:[[now,e.clientY]]})});
+addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p||mode!=='play')return;const now=inputNow(e);
   p.path.push([now,e.clientY]);while(p.path.length>1&&now-p.path[0][0]>.12)p.path.shift();
-  const dx=e.clientX-p.x,dy=e.clientY-p.y;if(p.used||p.hold||Math.hypot(dx,dy)<SWIPE)return;p.used=true;const flatSwipe=Math.abs(dx)>Math.abs(dy);
-  if(p.kind==='air')G.doTrick(now,flatSwipe?dx>0?'right':'left':dy<0?'up':'down');
-  else if(p.kind==='land')flatSwipe?G.settle(now):G.steer(now,dy<0?1:-1)});
-for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{const p=ptrs.get(e.pointerId);ptrs.delete(e.pointerId);if(!p||mode!=='play')return;const now=inputNow();
-  if(p.hold){const old=p.path.find(q=>now-q[0]<=.12),dy=old?e.clientY-old[1]:0;G.release(now,Math.abs(dy)<SWIPE?0:dy<0?1:-1)}
-  else if(!p.used)p.kind==='air'?G.early(now,p.at):p.kind==='land'&&G.settle(now)});
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;if(p.used||G.hold||Math.hypot(dx,dy)<SWIPE)return;p.used=true;
+  G.swipe(now,Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy<0?'up':'down')});
+for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{const p=ptrs.get(e.pointerId);ptrs.delete(e.pointerId);if(!p||mode!=='play'||owner!==e.pointerId)return;const now=inputNow(e);
+  if(G.hold){const old=p.path.find(q=>now-q[0]<=.12),dy=old?e.clientY-old[1]:0;G.release(now,Math.abs(dy)<SWIPE?0:dy<0?1:-1)}
+  else{G.lift();if(!p.used)G.settle(now)}});
 const KEYS={Space:0,Enter:0,ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'};
 addEventListener('keydown',e=>{if(e.code==='Escape')pause();const k=KEYS[e.code];if(mode!=='play'||k===undefined)return;e.preventDefault();if(e.repeat)return;
-  const now=inputNow(),r=G.press(now,k==='up'?1:k==='down'?-1:0);if(r==='land'&&G.hold)holdKey=e.code;if(r==='air')k?G.doTrick(now,k):G.early(now,now)});
-addEventListener('keyup',e=>{if(mode==='play'&&e.code===holdKey){e.preventDefault();holdKey=null;G.release(inputNow())}});
+  const now=inputNow(e),r=G.press(now,k==='up'?1:k==='down'?-1:0);owner=e.code;if(r==='air'&&k)G.swipe(now,k)});
+addEventListener('keyup',e=>{if(mode==='play'&&e.code===owner){e.preventDefault();G.hold?G.release(inputNow(e)):G.lift()}});
 addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>document.hidden&&pause());
 
@@ -302,7 +322,7 @@ function dress(){for(const g of props){g.traverse(m=>{if(m.geometry?.type==='Tub
   props=ev.map(e=>{const g=new T.Group();things[e.k](g,e);pad(g,0,e.h);if(e.len)pad(g,e.len*V,e.h);g.position.z=e.z;scene.add(g);return g})}
 
 // Das Männchen: flache Zeichnung auf einer Ebene, die immer zur Kamera schaut
-const MAN=.38,PX=256,U=2.2/60*MAN,mc=document.createElement('canvas');mc.width=mc.height=PX;const mg=mc.getContext('2d'),tex=new T.CanvasTexture(mc);tex.minFilter=T.LinearMipmapLinearFilter;
+const MAN=.38,PX=256,U=2.2/60*MAN,mc=document.createElement('canvas');mc.width=mc.height=PX;const mg=mc.getContext('2d',{willReadFrequently:true}),tex=new T.CanvasTexture(mc);tex.minFilter=T.LinearMipmapLinearFilter;
 const paper=new T.Mesh(new T.PlaneGeometry(112*U,112*U),new T.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.05,depthWrite:false,fog:false}));paper.renderOrder=5;scene.add(paper);
 const blob=new T.Mesh(new T.CircleGeometry(.7,20),new T.MeshBasicMaterial({color:'#1a2420',transparent:true,opacity:.45,depthWrite:false}));blob.rotation.x=-Math.PI/2;scene.add(blob);
 
@@ -321,27 +341,34 @@ fly:[[0,-60],[0,-46],[0,-24],[-3,-12],[-5,0],[3,-12],[2,0],[5,-58],[7,-72],[-6,-
 slide:[[-9,-48],[-7,-36],[-6,-17],[8,-19],[15,0],[-15,-12],[-9,0],[-19,-40],[-31,-47],[6,-38],[18,-45]]};
 const mix=(a,b,k)=>a.map((p,i)=>[p[0]+(b[i][0]-p[0])*k,p[1]+(b[i][1]-p[1])*k]);
 function runPose(t){const s=Math.sin(t*17),c=Math.cos(t*17),leg=k=>[[4+k*10,-14],[k*17-2,Math.min(0,-6+k*7)]],arm=k=>[[2+k*9,-36],[8+k*13,-32-k*5]];return[[8,-58],[5,-46],[0,-25],...leg(s),...leg(-s),...arm(-c),...arm(c)]}
+let shown={p:null,rot:0},seam={key:'',t:0,p:null,rot:0};
 function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y)/2;sketch(o.map(q=>[(q.x-x)/U,(y-q.y)/U-28]),0,1);const far=1+Math.max(0,EYE[0]-x)/30;place(x,y+.18*MAN*far,body.z);paper.scale.setScalar(far); // weit weg etwas größer, sonst sieht man ihn nicht liegen
     return[Math.max(0,y-.5*MAN),body.z]}
-  const y=G.figY(now),z=G.figZ(now),n=G.tgt,fig=G.fig,end=n?n.t:fig.t+.9;let p,rot=0,sx=1;
+  const y=G.figY(now),z=G.figZ(now),fig=G.cur(now),n=fig.to,end=fig.end;let p,rot=0,sx=1,sy=1,phase='';
   if(fig.m==='slide'){p=P.slide;rot=Math.sin(now*9)*.05}
-  else if(fig.m==='jump'){const k=Math.min(1,(now-fig.t0)/Math.max(.05,end-fig.t0));if(!n&&k>=1)p=runPose(now);else{p=mix(P.open,P.tuck,Math.sin(Math.PI*k));if(fig.flip)rot=TAU*k*k*(3-2*k)}
-    const q=G.trick,u=q?(now-q.t)/(q.end-q.t):1;
-    if(u>=0&&u<1){const w=Math.sin(Math.PI*u),e=u*u*(3-2*u);if(q.k==='up'){rot-=TAU*2*e;p=mix(p,P.tuck,w)}if(q.k==='down'){rot+=TAU*2*e;p=mix(p,P.tuck,w)}
-      if(q.k==='right'){sx=Math.cos(TAU*2*e);p=mix(p,P.fly,w)}if(q.k==='left'){p=mix(p,P.fly,Math.min(1,w*2));rot=rot*(1-Math.min(1,w*2))+1.45*Math.min(1,w*2)}}}
-  else{const[r,j]=G.downTimes(end);if(now<r){const k=(now-fig.t)/(r-fig.t);p=P.open.map(([a,b],i)=>[a+(i>2?9*Math.sin(now*31+i*2):0),b+(i>2?9*Math.cos(now*27+i):0)]);rot=k<.6?k/.6*4.7:4.7+(k-.6)/.4*1.58}
-    else p=now<j||!n?runPose(now):P.open}
-  paper.scale.setScalar(1);sketch(p,rot,sx);place(0,y+28*U+.06,z);return[y,z]}
-function sketch(p,rot,sx){const k=PX/112;mg.setTransform(1,0,0,1,0,0);mg.clearRect(0,0,PX,PX);mg.lineCap=mg.lineJoin='round';mg.translate(PX/2,PX/2);mg.scale(k,k);mg.rotate(rot);mg.scale(Math.abs(sx)<.12?.12:sx,1);mg.translate(0,28);
+  else if(fig.m==='jump'){const k=Math.min(1,(now-fig.t)/(end-fig.t)),q=(now-fig.t)/.14;if(q<1)sy=1-.25*Math.sin(Math.PI*q); // kurz einfedern
+    if(!n&&k>=1){p=runPose(now);phase='run'}else{p=mix(P.open,P.tuck,Math.sin(Math.PI*k));if(fig.flip)rot=TAU*k*k*(3-2*k)}
+    const t=G.trick,u=t?(now-t.t)/(t.end-t.t):1;
+    if(u>=0&&u<1){const w=Math.sin(Math.PI*u),e=u*u*(3-2*u);if(t.k==='up'){rot-=TAU*2*e;p=mix(p,P.tuck,w)}if(t.k==='down'){rot+=TAU*2*e;p=mix(p,P.tuck,w)}
+      if(t.k==='right'){sx=Math.cos(TAU*2*e);p=mix(p,P.fly,w)}if(t.k==='left'){p=mix(p,P.fly,w);rot+=1.45*w}}}
+  else{const[r,j]=G.downTimes(fig),run=now<j||!n;
+    if(fig.rag&&now<r){phase='fall';const k=Math.max(0,(now-fig.t)/(r-fig.t)),w=1-k;p=P.open.map(([a,b],i)=>[a+(i>2?8*w*Math.sin(now*15+i*2):0),b+(i>2?8*w*Math.cos(now*13+i):0)]);rot=TAU*(1-(1-k)**2)}
+    else{phase=run?'run':'hop';p=run?runPose(now):P.open}}
+  // Haltungswechsel überblenden statt umschalten
+  const key=fig.m+fig.t+phase;if(key!==seam.key)seam={key,t:now,p:shown.p,rot:shown.rot-rot-TAU*Math.round((shown.rot-rot)/TAU)};
+  const w=seam.p?Math.exp(-Math.max(0,now-seam.t)*20):0;if(w>.01){p=mix(p,seam.p,w);rot+=seam.rot*w}shown={p,rot};
+  paper.scale.setScalar(1);sketch(p,rot,sx,sy);place(0,y+28*U+.06,z);return[y,z]}
+function sketch(p,rot,sx,sy=1){const k=PX/112;mg.setTransform(1,0,0,1,0,0);mg.clearRect(0,0,PX,PX);mg.lineCap=mg.lineJoin='round';mg.translate(PX/2,PX/2);mg.scale(k,k);mg.translate(0,28*(1-sy));mg.rotate(rot);mg.scale(Math.abs(sx)<.12?.12:sx,sy);mg.translate(0,28);
   const[h,a,b,...q]=p,pen=(c,w)=>{line(mg,c,w,a,b);for(let i=0;i<4;i++)line(mg,c,w,i<2?b:a,q[i*2],q[i*2+1]);mg.beginPath();mg.arc(h[0],h[1]-3,10,0,TAU);mg.stroke()};
   pen('#17262d',12);pen('#fff',6.5);tex.needsUpdate=true}
 function place(x,y,z){paper.position.set(x,y,z+.35*MAN);paper.quaternion.copy(cam.quaternion);
   blob.position.set(x,.06,z);const f=.6*Math.max(.35,1-(y-28*U)/9);blob.scale.set(f,f,f)}
 const chevron=(x,y,d,s,c)=>{for(const[col,w]of[['#17262d',12],[c,6]])line(g,col,w,[x-s,y+d*s*.6],[x,y-d*s*.4],[x+s,y+d*s*.6])};
 const label=(s,x,y,c,px=30)=>{g.font=px+'px "Gochi Hand",cursive';g.textAlign='center';g.lineWidth=px/4;g.strokeStyle='#17262d';g.fillStyle=c;const m=g.measureText(s).width/2+12;x=Math.min(W-m,Math.max(m,x));g.strokeText(s,x,y);g.fillText(s,x,y)};
-let look=2.6,gaze=[0,0,0];
+let look=2.6,fdt=0,jolt=-9,jolts=0,hurt=-9,gaze=[0,0,0];
 function draw(){if(!W||!gl)return;
-  shake*=.88;kick*=.9;const y0=body?0:G.figY(clk);look+=(2.5+y0*.3-look)*.08; // Blick folgt ihm ein wenig
+  const damp=k=>1-Math.exp(-fdt*k);if(shake){jolt=clk;jolts=shake;shake=0}
+  kick*=1-damp(6.3);const y0=body?0:G.figY(clk);look+=(2.5+y0*.3-look)*damp(5); // Blick folgt ihm ein wenig
   // Nach dem Tod lehnt sich der Fahrgast aus dem Fenster, schaut ihm nach und setzt sich wieder rein
   const o=body&&!still?body:null,ease=x=>(x=Math.min(1,Math.max(0,x)))*x*(3-2*x),back=o?ease((DEATH+BACK-o.t)/BACK):0,
     eye=o?ease(o.t/1.1)*back:0,lean=o?ease((o.t-1)/1.2)*back:0, // erst Kopf drehen, dann rauslehnen
@@ -349,7 +376,7 @@ function draw(){if(!W||!gl)return;
   if(o&&o.t<DEATH){const x=o.pts[2].x;gaze=[x,o.pts[2].y+.5,o.z+.2*Math.max(0,EYE[0]-x)]} // etwas zum Auto hin, damit es im Bild bleibt
   const bob=still?0:Math.sin(clk*37)*.012;car.position.y=EYE[1]+bob;
   cam.fov=fov*(1+Math.abs(kick)*.07)*(1-.12*lean);cam.updateProjectionMatrix();
-  cam.position.set(EYE[0]-.1*lean,EYE[1]+bob+.08*lean+(still?0:Math.sin(clk*60)*shake*.05),EYE[2]-.62*lean);cam.lookAt(to(5.6,0),to(look+.5+kick*.35,1),to(-9.6,2));cam.updateMatrixWorld();
+  cam.position.set(EYE[0]-.1*lean,EYE[1]+bob+.08*lean+(clk-jolt<1.2&&clk>=jolt?-.05*jolts*Math.sin((clk-jolt)*13)*Math.exp(-(clk-jolt)*5):0),EYE[2]-.62*lean);cam.lookAt(to(5.6,0),to(look+.5+kick*.35,1),to(-9.6,2));cam.updateMatrixWorld();
   const d=(clk+20)*V%LONG;chunks.forEach((c,i)=>c.position.x=i*LONG-d-60-(eye>.05?LONG:0));
   ev.forEach((e,i)=>{const x=(e.t-clk)*V;props[i].position.x=x;props[i].visible=x<190&&x+e.len*V>(eye>.05?-130:-14)});
   const[y,z]=man(clk);gl.render(scene,cam);
@@ -378,19 +405,23 @@ function draw(){if(!W||!gl)return;
   // Trick-Uhr: der Bogen muss leer sein, bevor er landet. Rot = wird knapp
   const tr=G.trick,mid=at(0,y+1.1*MAN,z);if(tr&&clk<tr.end&&mid){g.strokeStyle=n&&tr.end>n.t?'#ff6a4d':'#ffd34d';g.lineWidth=6;g.beginPath();g.arc(...mid,30,-TAU/4,-TAU/4+TAU*(tr.end-clk)/(tr.end-tr.t));g.stroke()}
   dust=dust.filter(d=>clk-d.t<.6);for(const d of dust){const k=(clk-d.t)/.6,q=k>0&&at(d.x+Math.cos(d.a)*d.s*k*.03-(body?V*(clk-d.t):k*3),.1+Math.abs(Math.sin(d.a))*d.s*k*.025,z);if(q)disc('#eadbb8',...q,(9*(1-k)+1)*(body?Math.min(.8,6/Math.abs(d.x-V*(clk-d.t)-EYE[0])):1))}
+  // Roter Rand: das war ein Sturz und kein Ruckler
+  const hu=(clk-hurt)/.5;if(hu>=0&&hu<1){const q=g.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.65);q.addColorStop(0,'#ff3b2b00');q.addColorStop(1,'#ff3b2b');g.globalAlpha=.55*(1-hu);g.fillStyle=q;g.fillRect(0,0,W,H);g.globalAlpha=1}
   words=words.filter(w=>clk-w.t<.7);const w=words.at(-1),me=at(body?body.pts[2].x:0,y+2.7*MAN+.3,z);
   if(w&&me)label(w.s,me[0],Math.max(48,me[1]-(clk-w.t)*36),w.c,38);
   if(mode==='play'&&clk<4*B)label(Math.max(1,Math.min(4,4-Math.floor(clk/B))),W/2,H*.32,'#fff',110);
   const p=body?body.at:mode==='demo'?0:Math.min(1,Math.max(0,clk/LAST));$('prog').style.transform=`scaleX(${p})`;$('crank').setAttribute('transform',`rotate(${p*1080} 180 160)`)}
-let slow=0;
-function frame(ms){const dt=Math.min(.05,(ms-seen)/1000||0);
-  if(mode==='play'){music();const a=audioNow();clk+=dt;clk=Math.abs(a-clk)>.05?a:clk+(a-clk)*.1}
+let slow=0,shadows=true;
+function frame(ms){const dt=fdt=Math.min(.25,(ms-seen)/1000||0);
+  if(mode==='play'){music();const a=audioNow();clk+=dt;clk=Math.abs(a-clk)>.12?a:clk+(a-clk)*Math.min(1,dt*2.5)} // die Audio-Uhr zittert auf manchen Geräten, deshalb sanft folgen
   else if(mode==='demo'&&!still)clk+=dt;
-  if(res>1&&(slow=slow*.98+(ms-seen>26?.02:0))>.6){res=1;slow=0;gl.shadowMap.enabled=false;scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});size()} // schwache Geräte: weniger Auflösung, kein Schatten
+  // Schwache Geräte: erst weniger Auflösung. Schatten erst außerhalb der Fahrt abschalten, das Umbauen ruckelt
+  slow=slow*.98+(ms-seen>26?.02:0);
+  if(slow>.6){if(res>1){res=res>1.5?1.5:1;slow=0;size()}else if(shadows&&mode!=='play'){shadows=false;slow=0;gl.shadowMap.enabled=false;scene.traverse(o=>{if(o.material)o.material.needsUpdate=true})}}
   seen=ms;
   if(mode==='dead')tumble(dt);else if(mode!=='pause'){G.step(clk,mode==='demo'&&((e,dirs)=>dirs[Math.floor(Math.random()*dirs.length)]));
     if(clk>LAST+1.8){if(mode==='play')finish();else{console.assert(G.miss===0,'Autopilot muss die Strecke schaffen');reset()}}}
   draw();requestAnimationFrame(frame)}
-setTempo(BPM);requestAnimationFrame(frame);
+setTempo(BPM);gl?.compile(scene,cam);requestAnimationFrame(frame);
 }
 </script></body></html>

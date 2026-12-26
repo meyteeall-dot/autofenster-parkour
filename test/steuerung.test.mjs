@@ -1,0 +1,49 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const html=readFileSync(new URL('../steuerung/index.html',import.meta.url),'utf8');
+const makeGame=new Function(html.match(/<script id="rules">([\s\S]*?)<\/script>/)[1]+';return makeGame')();
+const TEMPI=[130,155,180];
+// Spielt per Autopilot, bis der Spot auf diesem Schlag das nächste Ziel ist
+const upTo=(G,beat,pick=(e,d)=>d[0])=>{while((G.hold||G.tgt).b!==beat){const e=G.hold||G.tgt;G.step(G.hold?e.t+e.len:e.t,pick)}return G.tgt};
+
+test('Zeitfenster: perfekt 60 ms, okay 150 ms, davor Luft, danach verpasst',()=>{
+  for(const[d,perf,okay]of[[.059,1,0],[-.059,1,0],[.061,0,1],[-.149,0,1]]){const G=makeGame(130);assert.equal(G.press(G.tgt.t+d),'land');assert.deepEqual([G.perf,G.okay],[perf,okay])}
+  let G=makeGame(130);assert.equal(G.press(G.tgt.t-.16),'air');G.early(G.tgt.t-.1,G.tgt.t-.16);assert.equal(G.miss,1);
+  G=makeGame(130);G.step(G.tgt.t+.151);assert.equal(G.miss,1);assert.ok(G.tgt,'Lauf geht weiter')});
+
+test('Wischen kurz nach dem Tippen lenkt um, die Figur springt dabei nicht',()=>{
+  const G=makeGame(130),e=upTo(G,8);assert.deepEqual(G.dirs(e),[1]);
+  G.press(e.t);const now=e.t+.09,y=G.figY(now),z=G.figZ(now);G.steer(now,1);
+  assert.equal(G.tgt.lane,2);assert.equal(G.miss,0);assert.ok(Math.abs(G.figY(now)-y)<1e-9&&Math.abs(G.figZ(now)-z)<1e-9)});
+
+test('Pflicht-Wischer: nur tippen oder falsch wischen ist ein Sturz',()=>{
+  let G=makeGame(130),e=upTo(G,8);G.press(e.t);G.step(e.t+.21);assert.equal(G.miss,1);
+  G=makeGame(130);e=upTo(G,8);G.press(e.t);G.steer(e.t+.05,-1);assert.equal(G.miss,1);assert.equal(G.pend,null)});
+
+test('Halten: Loslassen bis 180 ms, sonst Sturz; Wegwischen wechselt die Ebene',()=>{
+  const run=(d,dir)=>{const G=makeGame(130),e=upTo(G,16);G.press(e.t);assert.equal(G.hold,e);G.release(e.t+e.len+d,dir);return G};
+  assert.equal(run(-.17).miss,0);assert.equal(run(-.19).miss,1);assert.equal(run(0,0).tgt.lane,0);assert.equal(run(0,1).tgt.lane,1);
+  const G=makeGame(130),e=upTo(G,16);G.press(e.t);G.step(e.t+e.len+.181);assert.equal(G.miss,1);assert.equal(G.hold,null)});
+
+test('Tricks: fertig gelandet gibt Punkte, unfertig gibt Asphalt',()=>{
+  const start=()=>{const G=makeGame(130);G.press(G.tgt.t,0);return G};
+  let G=start(),before=G.score;G.doTrick(G.fig.t+.2,'up');G.press(G.tgt.t,0);assert.equal(G.tricks,1);assert.equal(G.score,before+100+150);
+  G=start();G.doTrick(G.tgt.t-.2,'up');G.press(G.tgt.t,0);assert.equal(G.tricks,0);assert.equal(G.miss,1)});
+
+test('Jeder Spot außer dem letzten hat einen Weg nach vorn',()=>{
+  const G=makeGame(130);for(const s of G.spots)if(s.k!=='stop')assert.ok(G.dirs(s).length,`Sackgasse bei Schlag ${s.b}, Ebene ${s.lane}`)});
+
+test('Autopilot schafft zufällige Wege bei jedem Tempo fehlerfrei und kommt an jeden Spot',()=>{
+  let sd=1;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+  for(const bpm of TEMPI){const seen=new Set();
+    for(let i=0;i<300;i++){const G=makeGame(bpm);let last;for(let t=0;t<76*G.B;t+=1/60){if(G.tgt)last=G.tgt;const h=G.hold||G.tgt;if(h)seen.add(h);G.step(t,(e,d)=>d[Math.floor(rnd()*d.length)]);assert.ok(Number.isFinite(G.figY(t))&&Number.isFinite(G.figZ(t)))}
+      assert.equal(G.miss,0);assert.equal(last.k,'stop');for(const s of G.spots)if(seen.has(s))seen.add(s.b+'/'+s.lane)}
+    for(const s of makeGame(bpm).spots)assert.ok(seen.has(s.b+'/'+s.lane),`nie erreicht: ${s.b}/${s.lane}`)}});
+
+test('Wildes Tippen stürzt oft, aber der Lauf endet immer sauber',()=>{
+  let sd=5;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+  for(const bpm of TEMPI)for(let i=0;i<200;i++){const G=makeGame(bpm);for(let t=0;t<76*G.B;t+=1/60){const r=rnd();
+    if(r<.04)G.press(t);else if(r<.06)G.steer(t,rnd()<.5?1:-1);else if(r<.1)G.release(t,Math.floor(rnd()*3)-1);else if(r<.12)G.doTrick(t,'up');else if(r<.13)G.early(t,t);
+    G.step(t);assert.ok(Number.isFinite(G.figY(t))&&Number.isFinite(G.figZ(t)))}
+    assert.equal(G.tgt,null);assert.equal(G.hold,null)}});

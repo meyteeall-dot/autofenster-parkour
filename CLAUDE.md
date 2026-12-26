@@ -1,0 +1,20 @@
+# Autofenster-Parkour
+
+Rhythmusspiel: Ein gezeichnetes Strichmännchen macht Parkour neben dem fahrenden Auto.
+
+- `prototype/index.html`: ursprünglicher Ein-Knopf-Prototyp. Referenz fürs Spielgefühl, nicht ändern.
+- `steuerung/index.html`: Experiment mit drei Ebenen, Wischen und Tricks. Regeln und Strecke stehen im Block `<script id="rules">`, ohne Grafik und Ton.
+- Tests: `node --test` (keine Installation nötig)
+
+Der alte Etappenplan gilt nicht mehr, ein neuer wird mit dem Nutzer abgestimmt.
+
+## Muss erhalten bleiben
+- Tippen = Sprung, Halten = Slide, Loslassen = Absprung. Neu dazu: hoch/runter wischen = Ebene wechseln, in der Luft wischen = Trick
+- Zeitfenster: perfekt ±60 ms, okay ±150 ms, Loslassen bis ±180 ms. Es zählt das Aufsetzen des Fingers, nicht das Wischen
+- 130, 155, 180 BPM; Fahrt = 27 m/s * BPM / 155
+- Kamera, Sprungkurven, schrumpfender Ring, gepunktete Flugbahn, Salto bei perfekt
+- Fehler beendet den Lauf nicht
+- Ohne Ton voll spielbar
+- Audio-Uhr ist die einzige Zeitquelle, Timing-Ausgleich bleibt
+- Autopilot schafft jeden Weg bei jedem Tempo
+- Nur selbst erzeugte oder frei lizenzierte Inhalte, Quellen in CREDITS.md

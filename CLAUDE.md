@@ -4,6 +4,7 @@ Rhythmusspiel: Ein gezeichnetes Strichmännchen macht Parkour neben dem fahrende
 
 - `prototype/index.html`: ursprünglicher Ein-Knopf-Prototyp. Referenz fürs Spielgefühl, nicht ändern.
 - `steuerung/index.html`: Experiment mit drei Ebenen, Wischen und Tricks. Regeln und Strecke stehen im Block `<script id="rules">`, ohne Grafik und Ton.
+- Vor jedem Update der Testseite `./version.sh` ausführen: Versionsnummer und Uhrzeit unten rechts
 - Tests: `node --test` (keine Installation nötig)
 
 Reihenfolge und offene Entscheidungen stehen in `PLAN.md`.

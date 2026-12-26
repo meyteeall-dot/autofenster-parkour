@@ -14,7 +14,9 @@ Der alte Etappenplan gilt nicht mehr, ein neuer wird mit dem Nutzer abgestimmt.
 - 130, 155, 180 BPM; Fahrt = 27 m/s * BPM / 155
 - Kamera, Sprungkurven, schrumpfender Ring, gepunktete Flugbahn, Salto bei perfekt
 - Kein Highscore-Spiel: keine Punkte, keine Rekorde
-- Drei Herzen. Sturz eins und zwei: aufrappeln, weiterrennen. Sturz drei: Ragdoll-Tod. Das Auto fährt weiter, er titscht über den Boden, bleibt liegen und fällt zurück
+- Drei Herzen. Sturz eins und zwei: aufrappeln, weiterrennen. Sturz drei: Ragdoll-Tod. Das Auto fährt weiter, er titscht über den Boden, bleibt liegen und fällt zurück. Der Fahrgast lehnt sich aus dem Fenster, schaut nach und setzt sich wieder
+- Man sitzt sichtbar im Auto am offenen Fenster. Das Auto darf nie ein Ziel verdecken
+- Das Männchen ist klein: `MAN` = 0,38 der Prototypgröße
 - Ohne Ton voll spielbar
 - Audio-Uhr ist die einzige Zeitquelle, Timing-Ausgleich bleibt
 - Autopilot schafft jeden Weg bei jedem Tempo

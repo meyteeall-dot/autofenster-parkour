@@ -184,22 +184,22 @@ function pause(){if(mode!=='play')return;mode='pause';ac.suspend();$('head').tex
 
 // --- Ragdoll-Tod: Das Auto fährt weiter, er titscht wie ein flacher Stein über den Boden, wird langsamer und bleibt liegen.
 // Punkte und Stäbe in Metern, x relativ zum Auto. Der Boden läuft also mit -V.
-const STICKS=[[0,1],[1,2],[0,2],[2,3],[3,4],[2,5],[5,6],[1,7],[7,8],[1,9],[9,10]],HOPS=[5.5,4.4,3.2,2],DEATH=4.6;
+const STICKS=[[0,1],[1,2],[0,2],[2,3],[3,4],[2,5],[5,6],[1,7],[7,8],[1,9],[9,10]],HOPS=[4.8,3.8,2.7,1.6],DEATH=4.2,BACK=.9; // danach setzt sich der Fahrgast in BACK Sekunden wieder hin
 let body=null;
 function die(y,z){mode='dead';ptrs.clear();holdKey=null;out.gain.setValueAtTime(.55,ac.currentTime);out.gain.linearRampToValueAtTime(.001,ac.currentTime+4);
   body={pts:P.open.map(([a,b])=>({x:a*U,y:y+.1-b*U,vx:0,vy:0})),z,t:0,acc:0,hits:0,last:-1,at:clk/LAST,len:STICKS.map(([a,b])=>Math.hypot(P.open[a][0]-P.open[b][0],P.open[a][1]-P.open[b][1])*U)};
   spin(-6,0,9)}
 // Ganzen Körper werfen: Steigen, Tempo relativ zum Auto, Drehung
 function spin(vy,vx,w){const o=body.pts,cx=(o[1].x+o[2].x)/2,cy=(o[1].y+o[2].y)/2;for(const q of o){q.vx=vx+(q.y-cy)*w+(q.vx-vx)*.2;q.vy=vy-(q.x-cx)*w}}
-function tumble(dt){const o=body,h=1/120;o.t+=dt;clk+=dt;if(o.t>DEATH&&$('panel').hidden)showEnd('Aus und vorbei',`Bei ${Math.round(100*Math.min(1,Math.max(0,o.at)))} % der Strecke. Längste Serie: ${G.best}.`);
+function tumble(dt){const o=body,h=1/120;o.t+=dt;clk+=dt;if(o.t>DEATH+(still?0:BACK)&&$('panel').hidden)showEnd('Aus und vorbei',`Bei ${Math.round(100*Math.min(1,Math.max(0,o.at)))} % der Strecke. Längste Serie: ${G.best}.`);
   if(o.t>DEATH+2)return; // längst außer Sicht
   o.z+=(-7-o.z)*Math.min(1,dt*6); // zwischen den Ebenen ist der Boden frei
   for(o.acc+=dt;o.acc>=h;o.acc-=h){for(const q of o.pts){q.ox=q.x;q.oy=q.y;q.vy-=15*h;q.x+=q.vx*h;q.y+=q.vy*h}
     for(let n=0;n<8;n++){STICKS.forEach(([a,b],i)=>{const p=o.pts[a],q=o.pts[b],dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1e-6,k=(d-o.len[i])/d/2;p.x+=dx*k;p.y+=dy*k;q.x-=dx*k;q.y-=dy*k});
-      o.pts.forEach((q,i)=>{q.y=Math.max(i?.1:.38,q.y)})}
+      o.pts.forEach((q,i)=>{q.y=Math.max((i?.1:.38)*MAN,q.y)})}
     let ground=false,vx=0,vy=0;
-    o.pts.forEach((q,i)=>{q.vx=(q.x-q.ox)/h;q.vy=(q.y-q.oy)/h;if(q.y<=(i?.1:.38)+1e-6){ground=true;q.vx+=(-V-q.vx)*.025}vx+=q.vx/11;vy+=q.vy/11});
-    if(ground&&vy<0&&o.hits<HOPS.length&&o.t>o.last+.12){const c=o.pts[2].x;spin(HOPS[o.hits],-V+(vx+V)*.74,10-o.hits*2);o.hits++;o.last=o.t;thud();puff(10,0,c);if(!still)shake=.8/o.hits}
+    o.pts.forEach((q,i)=>{q.vx=(q.x-q.ox)/h;q.vy=(q.y-q.oy)/h;if(q.y<=(i?.1:.38)*MAN+1e-6){ground=true;q.vx+=(-V-q.vx)*.025}vx+=q.vx/11;vy+=q.vy/11});
+    if(ground&&vy<0&&o.hits<HOPS.length&&o.t>o.last+.12){const c=o.pts[2].x;spin(HOPS[o.hits],-V+(vx+V)*.84,10-o.hits*2);o.hits++;o.last=o.t;thud();puff(10,0,c);if(!still)shake=.8/o.hits}
     else if(ground&&vx+V>1.5&&Math.random()<.15)dust.push({x:o.pts[2].x,t:clk,a:Math.random()*3,s:45})}}
 
 // --- Eingabe: der Takt zählt beim Aufsetzen des Fingers, die Richtung darf kurz danach kommen
@@ -225,7 +225,7 @@ addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>document.hidden&&pause());
 
 // --- 3D-Welt
-const T=THREE,scene=new T.Scene(),cam=new T.PerspectiveCamera(50,1,.3,900),HAZE='#f3b27f';
+const T=THREE,scene=new T.Scene(),cam=new T.PerspectiveCamera(50,1,.1,900),HAZE='#f3b27f';
 let gl;try{gl=new T.WebGLRenderer({canvas:$('gl'),antialias:true})}catch{$('txt').textContent='Dieses Gerät kann hier kein 3D anzeigen.'}
 if(gl){gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap}
 {const k=document.createElement('canvas');k.width=4;k.height=512;const q=k.getContext('2d'),f=q.createLinearGradient(0,0,0,512);
@@ -272,12 +272,26 @@ wire(g,e){const w=e.len*V;for(const x of[0,w]){add(g,TUBE,M('#59402f'),x,3.45,0,
   for(const[z,m,r]of[[-1.1,M('#20292b'),.03],[1.1,M('#20292b'),.03],[0,L('#1fc254'),.075]]){const c=new T.CatmullRomCurve3(Array.from({length:17},(_,i)=>new T.Vector3(w*i/16,e.h-.06-sag(e,e.t+e.len*i/16),z)));g.add(new T.Mesh(new T.TubeGeometry(c,40,r,6),m))}},
 van(g){add(g,BOX,M('#e9e2d0'),-.4,1.35,0,3.6,1.9,1.8);add(g,BOX,M('#e9e2d0'),1.8,.95,0,1.2,1.1,1.75);add(g,BOX,M('#35505c'),1.45,1.75,0,.7,.7,1.6,0,0,-.5);add(g,BOX,M('#c8402f'),-.4,1.1,.92,3.6,.25,.04);for(const x of[-1.4,1.5])add(g,TUBE,M('#1b2224'),x,.4,.75,.4,.35,.4,Math.PI/2)},
 stop(g){for(const x of[-1.7,1.7])add(g,BOX,M('#4d5d62'),x,1.35,-.6,.12,2.7,.12);add(g,BOX,new T.MeshPhongMaterial({color:'#bfe0e2',transparent:true,opacity:.5}),0,1.5,-.65,3.3,2,.05);add(g,BOX,M('#8a5a34'),0,.6,-.2,2.6,.1,.6);add(g,BOX,M('#c33d2e'),0,2.68,0,4.2,.18,2)}};
+// Das Auto um die Kamera: Nullpunkt = Augen des Fahrgasts, Fahrtrichtung +x, offenes Fenster bei z=-.3.
+// Die Fensterkante liegt so tief, dass sie Straße verdeckt, aber nie den Boden der vordersten Ebene.
+const EYE=[-5,2.5,0],car=new T.Group();car.position.set(...EYE);scene.add(car);
+{const paint=M('#c8553d'),cream=M('#efe4cc'),soft=(color,emissive)=>new T.MeshPhongMaterial({color,emissive,flatShading:true,shininess:0}),trim=soft('#6a5040','#33241c'),roof=soft('#d8c8a8','#5a4c3c'),seat=M('#6b4a3a'),chrome=M('#cfd6d6'),dark=M('#1b2224'),pane=new T.MeshPhongMaterial({color:'#bfe0e2',transparent:true,opacity:.35});
+add(car,BOX,paint,-1.1,-1.135,-.3,6.2,1.93,.05);add(car,BOX,cream,-1.1,-.36,-.325,6.2,.12,.03);add(car,BOX,chrome,-1.1,-.2,-.33,6.2,.025,.03);
+add(car,BOX,trim,.2,-.225,-.23,3.4,.1,.1);add(car,BOX,trim,.2,-.7,-.255,3.4,.9,.03);add(car,BOX,pane,.55,-.16,-.3,2,.04,.012);
+add(car,BOX,cream,-1.1,.44,.75,6.2,.2,2.15);add(car,BOX,roof,-1.1,.335,.76,6.1,.02,2.05);
+add(car,BOX,cream,1.72,.08,-.3,.09,.62,.07,0,0,.45);add(car,BOX,cream,-.5,.08,-.3,.14,.54,.06);add(car,BOX,cream,-2,.08,-.3,.12,.54,.06);add(car,BOX,cream,-3.85,.08,-.3,.7,.54,.06);
+for(const[x,w]of[[-1.25,1.4],[-2.75,1.5]])add(car,BOX,M('#35505c'),x,.08,-.29,w,.52,.03);
+add(car,BOX,paint,-4.2,-1.1,.75,.06,2,2.1);add(car,BOX,cream,-4.2,.1,.75,.06,.5,2.1);
+add(car,BOX,chrome,-.2,-.52,-.35,.24,.04,.04);add(car,BOX,L('#f0452f'),-4.12,-.95,-.335,.12,.34,.03);add(car,BOX,L('#ff8a2b'),-4.12,-.7,-.335,.12,.12,.03);add(car,BOX,chrome,-4.2,-1.95,.75,.2,.16,2.3);
+for(const x of[-3,1.6]){add(car,TUBE,trim,x,-1.95,-.25,.68,.2,.68,Math.PI/2);add(car,TUBE,dark,x,-1.95,-.25,.55,.28,.55,Math.PI/2);add(car,TUBE,chrome,x,-1.95,-.25,.27,.31,.27,Math.PI/2)}
+add(car,BOX,dark,1.7,-.3,-.4,.05,.04,.2);add(car,BOX,paint,1.7,-.285,-.55,.09,.17,.24);add(car,BOX,M('#9fc0c8'),1.65,-.285,-.55,.02,.14,.2);
+add(car,BOX,seat,1,-.4,.55,.18,.7,.5);add(car,BOX,seat,1,.06,.55,.12,.18,.28);add(car,BOX,seat,-.65,-.4,.4,.2,.8,1)}
 let props=[];
 function dress(){for(const g of props){g.traverse(m=>{if(m.geometry?.type==='TubeGeometry')m.geometry.dispose()});scene.remove(g)}
   props=ev.map(e=>{const g=new T.Group();things[e.k](g,e);pad(g,0,e.h);if(e.len)pad(g,e.len*V,e.h);g.position.z=e.z;scene.add(g);return g})}
 
 // Das Männchen: flache Zeichnung auf einer Ebene, die immer zur Kamera schaut
-const PX=256,U=2.2/60,mc=document.createElement('canvas');mc.width=mc.height=PX;const mg=mc.getContext('2d'),tex=new T.CanvasTexture(mc);tex.minFilter=T.LinearFilter;tex.generateMipmaps=false;
+const MAN=.38,PX=256,U=2.2/60*MAN,mc=document.createElement('canvas');mc.width=mc.height=PX;const mg=mc.getContext('2d'),tex=new T.CanvasTexture(mc);tex.minFilter=T.LinearMipmapLinearFilter;
 const paper=new T.Mesh(new T.PlaneGeometry(112*U,112*U),new T.MeshBasicMaterial({map:tex,transparent:true,alphaTest:.05,depthWrite:false,fog:false}));paper.renderOrder=5;scene.add(paper);
 const blob=new T.Mesh(new T.CircleGeometry(.7,20),new T.MeshBasicMaterial({color:'#1a2420',transparent:true,opacity:.45,depthWrite:false}));blob.rotation.x=-Math.PI/2;scene.add(blob);
 
@@ -296,7 +310,8 @@ fly:[[0,-60],[0,-46],[0,-24],[-3,-12],[-5,0],[3,-12],[2,0],[5,-58],[7,-72],[-6,-
 slide:[[-9,-48],[-7,-36],[-6,-17],[8,-19],[15,0],[-15,-12],[-9,0],[-19,-40],[-31,-47],[6,-38],[18,-45]]};
 const mix=(a,b,k)=>a.map((p,i)=>[p[0]+(b[i][0]-p[0])*k,p[1]+(b[i][1]-p[1])*k]);
 function runPose(t){const s=Math.sin(t*17),c=Math.cos(t*17),leg=k=>[[4+k*10,-14],[k*17-2,Math.min(0,-6+k*7)]],arm=k=>[[2+k*9,-36],[8+k*13,-32-k*5]];return[[8,-58],[5,-46],[0,-25],...leg(s),...leg(-s),...arm(-c),...arm(c)]}
-function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y)/2;sketch(o.map(q=>[(q.x-x)/U,(y-q.y)/U-28]),0,1);place(x,y+.18,body.z);return[Math.max(0,y-.5),body.z]}
+function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y)/2;sketch(o.map(q=>[(q.x-x)/U,(y-q.y)/U-28]),0,1);const far=1+Math.max(0,EYE[0]-x)/30;place(x,y+.18*MAN*far,body.z);paper.scale.setScalar(far); // weit weg etwas größer, sonst sieht man ihn nicht liegen
+    return[Math.max(0,y-.5*MAN),body.z]}
   const y=G.figY(now),z=G.figZ(now),n=G.tgt,fig=G.fig,end=n?n.t:fig.t+.9;let p,rot=0,sx=1;
   if(fig.m==='slide'){p=P.slide;rot=Math.sin(now*9)*.05}
   else if(fig.m==='jump'){const k=Math.min(1,(now-fig.t0)/Math.max(.05,end-fig.t0));if(!n&&k>=1)p=runPose(now);else{p=mix(P.open,P.tuck,Math.sin(Math.PI*k));if(fig.flip)rot=TAU*k*k*(3-2*k)}
@@ -305,28 +320,32 @@ function man(now){if(body){const o=body.pts,x=(o[1].x+o[2].x)/2,y=(o[1].y+o[2].y
       if(q.k==='right'){sx=Math.cos(TAU*2*e);p=mix(p,P.fly,w)}if(q.k==='left'){p=mix(p,P.fly,Math.min(1,w*2));rot=rot*(1-Math.min(1,w*2))+1.45*Math.min(1,w*2)}}}
   else{const[r,j]=G.downTimes(end);if(now<r){const k=(now-fig.t)/(r-fig.t);p=P.open.map(([a,b],i)=>[a+(i>2?9*Math.sin(now*31+i*2):0),b+(i>2?9*Math.cos(now*27+i):0)]);rot=k<.6?k/.6*4.7:4.7+(k-.6)/.4*1.58}
     else p=now<j||!n?runPose(now):P.open}
-  sketch(p,rot,sx);place(0,y+28*U+.06,z);return[y,z]}
+  paper.scale.setScalar(1);sketch(p,rot,sx);place(0,y+28*U+.06,z);return[y,z]}
 function sketch(p,rot,sx){const k=PX/112;mg.setTransform(1,0,0,1,0,0);mg.clearRect(0,0,PX,PX);mg.lineCap=mg.lineJoin='round';mg.translate(PX/2,PX/2);mg.scale(k,k);mg.rotate(rot);mg.scale(Math.abs(sx)<.12?.12:sx,1);mg.translate(0,28);
   const[h,a,b,...q]=p,pen=(c,w)=>{line(mg,c,w,a,b);for(let i=0;i<4;i++)line(mg,c,w,i<2?b:a,q[i*2],q[i*2+1]);mg.beginPath();mg.arc(h[0],h[1]-3,10,0,TAU);mg.stroke()};
   pen('#17262d',12);pen('#fff',6.5);tex.needsUpdate=true}
-function place(x,y,z){paper.position.set(x,y,z+.35);paper.quaternion.copy(cam.quaternion);
-  blob.position.set(x,.06,z);const f=Math.max(.35,1-(y-28*U)/9);blob.scale.set(f,f,f)}
+function place(x,y,z){paper.position.set(x,y,z+.35*MAN);paper.quaternion.copy(cam.quaternion);
+  blob.position.set(x,.06,z);const f=.6*Math.max(.35,1-(y-28*U)/9);blob.scale.set(f,f,f)}
 const chevron=(x,y,d,s,c)=>{for(const[col,w]of[['#17262d',12],[c,6]])line(g,col,w,[x-s,y+d*s*.6],[x,y-d*s*.4],[x+s,y+d*s*.6])};
 const label=(s,x,y,c,px=30)=>{g.font=px+'px "Gochi Hand",cursive';g.textAlign='center';g.lineWidth=px/4;g.strokeStyle='#17262d';g.fillStyle=c;const m=g.measureText(s).width/2+12;x=Math.min(W-m,Math.max(m,x));g.strokeText(s,x,y);g.fillText(s,x,y)};
-let look=2.6,turn=0,gaze=[0,0,0];
+let look=2.6,gaze=[0,0,0];
 function draw(){if(!W||!gl)return;
   shake*=.88;kick*=.9;const y0=body?0:G.figY(clk);look+=(2.5+y0*.3-look)*.08; // Blick folgt ihm ein wenig
-  // Nach dem Tod schaut der Fahrgast ihm nach und danach wieder nach vorn
-  const o=body&&body.t<DEATH&&!still?body.pts[2]:null;turn=o?Math.min(1,body.t/.9):turn*.93;if(o)gaze=[o.x,o.y+.8,body.z];const eye=turn*turn*(3-2*turn),to=(a,i)=>a+(gaze[i]-a)*eye;
-  cam.fov=fov*(1+Math.abs(kick)*.07)*(1-.4*eye*(body?Math.min(1,body.t/3.5):1));cam.updateProjectionMatrix();
-  cam.position.set(-5,2.5+(still?0:Math.sin(clk*37)*.012+Math.sin(clk*60)*shake*.16),0);cam.lookAt(to(5.6,0),to(look+.5+kick*.35,1),to(-9.6,2));cam.updateMatrixWorld();
+  // Nach dem Tod lehnt sich der Fahrgast aus dem Fenster, schaut ihm nach und setzt sich wieder rein
+  const o=body&&!still?body:null,ease=x=>(x=Math.min(1,Math.max(0,x)))*x*(3-2*x),back=o?ease((DEATH+BACK-o.t)/BACK):0,
+    eye=o?ease(o.t/1.1)*back:0,lean=o?ease((o.t-1)/1.2)*back:0, // erst Kopf drehen, dann rauslehnen
+    to=(a,i)=>a+(gaze[i]-a)*eye;
+  if(o&&o.t<DEATH){const x=o.pts[2].x;gaze=[x,o.pts[2].y+.5,o.z+.2*Math.max(0,EYE[0]-x)]} // etwas zum Auto hin, damit es im Bild bleibt
+  const bob=still?0:Math.sin(clk*37)*.012;car.position.y=EYE[1]+bob;
+  cam.fov=fov*(1+Math.abs(kick)*.07)*(1-.12*lean);cam.updateProjectionMatrix();
+  cam.position.set(EYE[0]-.1*lean,EYE[1]+bob+.08*lean+(still?0:Math.sin(clk*60)*shake*.05),EYE[2]-.62*lean);cam.lookAt(to(5.6,0),to(look+.5+kick*.35,1),to(-9.6,2));cam.updateMatrixWorld();
   const d=(clk+20)*V%LONG;chunks.forEach((c,i)=>c.position.x=i*LONG-d-60-(eye>.05?LONG:0));
   ev.forEach((e,i)=>{const x=(e.t-clk)*V;props[i].position.x=x;props[i].visible=x<190&&x+e.len*V>(eye>.05?-130:-14)});
   const[y,z]=man(clk);gl.render(scene,cam);
   g.setTransform(S,0,0,S,0,0);g.clearRect(0,0,W,H);g.lineCap=g.lineJoin='round';
   // Spur: zeigt den geflogenen Weg, Farbe = Richtung
-  if(!body)trail.push({t:clk,y:y+1,z,c:G.fig.m==='jump'&&G.tgt?dirColor(Math.sign(G.tgt.z<G.fig.z-.5?1:G.tgt.z>G.fig.z+.5?-1:0)):'#fff'});trail=trail.filter(q=>clk-q.t<.3);
-  for(let i=1;i<trail.length;i++){const a=trail[i-1],b=trail[i],p=at((a.t-clk)*V*.35,a.y,a.z),q=at((b.t-clk)*V*.35,b.y,b.z);if(p&&q){g.globalAlpha=.6*i/trail.length;line(g,b.c,12*i/trail.length,p,q)}}g.globalAlpha=1;
+  if(!body)trail.push({t:clk,y:y+1.1*MAN,z,c:G.fig.m==='jump'&&G.tgt?dirColor(Math.sign(G.tgt.z<G.fig.z-.5?1:G.tgt.z>G.fig.z+.5?-1:0)):'#fff'});trail=trail.filter(q=>clk-q.t<.3);
+  for(let i=1;i<trail.length;i++){const a=trail[i-1],b=trail[i],p=at((a.t-clk)*V*.35,a.y,a.z),q=at((b.t-clk)*V*.35,b.y,b.z);if(p&&q){g.globalAlpha=.6*i/trail.length;line(g,b.c,7*i/trail.length,p,q)}}g.globalAlpha=1;
   // Gedachte Flugbahn bis zum nächsten Punkt
   const n=G.tgt;if(n&&!G.hold)for(let t=Math.ceil((clk+.06)/.05)*.05;t<n.t;t+=.05){const q=at((t-clk)*V,G.figY(t)+.1,G.figZ(t));if(q)disc('#ffffffb0',q[0],q[1],3)}
   // Danach: die möglichen Wege als farbige Bahnen, hellblau = hoch wischen, rosa = runter wischen
@@ -343,12 +362,12 @@ function draw(){if(!W||!gl)return;
       if(ds.includes(1))chevron(q[0],q[1]-36,1,(must?17:12)+pulse,UP);if(ds.includes(-1))chevron(q[0],q[1]+36,-1,(must?17:12)+pulse,DOWN);
       if(must&&e.b<20&&!i)label(ds[0]>0?'hoch wischen':'runter wischen',q[0],q[1]+(ds[0]>0?-64:80),dirColor(ds[0]))}
     g.globalAlpha=1});
-  if(y>.1&&!body)for(let i=0;i<4;i++){const l=1.3+.7*Math.sin(clk*23+i*2),h=y+.35+i*.5,a=at(-.9-i%2*.3,h,z),b=at(-1-l,h,z);if(a&&b)line(g,'#ffffffd0',3.5,a,b)}
+  if(y>.1&&!body)for(let i=0;i<4;i++){const l=1+.6*Math.sin(clk*23+i*2),h=y+(.35+i*.5)*MAN,a=at(-.4-i%2*.15,h,z),b=at(-.5-l,h,z);if(a&&b)line(g,'#ffffffd0',2.5,a,b)}
   if(G.hold)for(let i=0;i<9;i++){const k=(clk*4+i/9)%1,q=at(-k*2.4,y+k*(1-k)*2*Math.abs(Math.sin(i*2))+.05,z+.2);if(q)disc(i%2?'#ffd34d':'#fff',...q,4.5*(1-k)+.5)}
   // Trick-Uhr: der Bogen muss leer sein, bevor er landet. Rot = wird knapp
-  const tr=G.trick,mid=at(0,y+1.1,z);if(tr&&clk<tr.end&&mid){g.strokeStyle=n&&tr.end>n.t?'#ff6a4d':'#ffd34d';g.lineWidth=6;g.beginPath();g.arc(...mid,50,-TAU/4,-TAU/4+TAU*(tr.end-clk)/(tr.end-tr.t));g.stroke()}
-  dust=dust.filter(d=>clk-d.t<.6);for(const d of dust){const k=(clk-d.t)/.6,q=k>0&&at(d.x+Math.cos(d.a)*d.s*k*.03-(body?V*(clk-d.t):k*3),.1+Math.abs(Math.sin(d.a))*d.s*k*.025,z);if(q)disc('#eadbb8',...q,9*(1-k)+1)}
-  words=words.filter(w=>clk-w.t<.7);const w=words.at(-1),me=at(body?body.pts[2].x:0,y+2.7,z);
+  const tr=G.trick,mid=at(0,y+1.1*MAN,z);if(tr&&clk<tr.end&&mid){g.strokeStyle=n&&tr.end>n.t?'#ff6a4d':'#ffd34d';g.lineWidth=6;g.beginPath();g.arc(...mid,30,-TAU/4,-TAU/4+TAU*(tr.end-clk)/(tr.end-tr.t));g.stroke()}
+  dust=dust.filter(d=>clk-d.t<.6);for(const d of dust){const k=(clk-d.t)/.6,q=k>0&&at(d.x+Math.cos(d.a)*d.s*k*.03-(body?V*(clk-d.t):k*3),.1+Math.abs(Math.sin(d.a))*d.s*k*.025,z);if(q)disc('#eadbb8',...q,(9*(1-k)+1)*(body?Math.min(.8,6/Math.abs(d.x-V*(clk-d.t)-EYE[0])):1))}
+  words=words.filter(w=>clk-w.t<.7);const w=words.at(-1),me=at(body?body.pts[2].x:0,y+2.7*MAN+.3,z);
   if(w&&me)label(w.s,me[0],Math.max(48,me[1]-(clk-w.t)*36),w.c,38);
   if(mode==='play'&&clk<4*B)label(Math.max(1,Math.min(4,4-Math.floor(clk/B))),W/2,H*.32,'#fff',110);
   const p=body?body.at:mode==='demo'?0:Math.min(1,Math.max(0,clk/LAST));$('prog').style.transform=`scaleX(${p})`;$('crank').setAttribute('transform',`rotate(${p*1080} 180 160)`)}

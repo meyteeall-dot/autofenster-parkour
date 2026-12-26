@@ -15,7 +15,7 @@ Der alte Etappenplan gilt nicht mehr, ein neuer wird mit dem Nutzer abgestimmt.
 - Kamera, Sprungkurven, schrumpfender Ring, gepunktete Flugbahn, Salto bei perfekt
 - Kein Highscore-Spiel: keine Punkte, keine Rekorde
 - Drei Herzen. Sturz eins und zwei: aufrappeln, weiterrennen. Sturz drei: Ragdoll-Tod. Das Auto fährt weiter, er titscht über den Boden, bleibt liegen und fällt zurück. Der Fahrgast lehnt sich aus dem Fenster, schaut nach und setzt sich wieder
-- Man sitzt sichtbar im Auto am offenen Fenster. Das Auto darf nie ein Ziel verdecken
+- Man ist das Kind auf der Rückbank hinter dem Fahrer und sitzt sichtbar am offenen Fenster. Das Auto darf nie ein Ziel verdecken
 - Das Männchen ist klein: `MAN` = 0,38 der Prototypgröße
 - Ohne Ton voll spielbar
 - Audio-Uhr ist die einzige Zeitquelle, Timing-Ausgleich bleibt

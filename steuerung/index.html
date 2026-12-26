@@ -293,9 +293,7 @@ for(const z of[-.03,1.35]){add(car,BOX,cloth,.95,-.5,z,.13,.77,.48);add(car,BOX,
 add(car,BLOB,skin,1.27,.13,-.05,.1,.12,.1);add(car,BLOB,hair,1.24,.15,-.05,.1,.1,.108);add(car,BLOB,kid,1.26,.21,-.05,.115,.08,.112);add(car,BOX,kid,1.41,.205,-.05,.14,.015,.15);add(car,BLOB,skin,1.27,.12,-.155,.022,.035,.015);
 add(car,BOX,shirt,1.24,-.36,-.03,.2,.5,.4);add(car,TUBE,shirt,1.42,-.165,-.24,.042,.36,.045,0,0,Math.PI/2);add(car,BLOB,skin,1.66,-.165,-.24,.09,.035,.04);
 add(car,BOX,trim,2.35,-.34,.75,.6,.34,2.1);add(car,new T.TorusGeometry(.2,.018,6,20),dark,1.8,-.14,0,1,1,1,0,Math.PI/2);add(car,BOX,dark,1.98,-.2,0,.36,.03,.03);
-add(car,BOX,paint,2.68,-1.2,.75,.06,1.9,2.1);add(car,BOX,dark,1.95,.27,.75,.03,.09,.26);add(car,BOX,paint,-.75,-1.135,1.8,6.9,1.93,.05);
-// Die eigenen Kinderhände auf der Fensterkante
-for(const x of[.4,.6]){add(car,BLOB,skin,x,-.168,-.25,.034,.02,.038);for(let i=0;i<4;i++)add(car,BLOB,skin,x-.026+i*.0175,-.168+(i%3?.002:0),-.295,.0088,.013,.03);add(car,BLOB,skin,x+.036,-.178,-.245,.01,.011,.028);add(car,TUBE,kid,x,-.225,-.1,.032,.25,.032,-1)}}
+add(car,BOX,paint,2.68,-1.2,.75,.06,1.9,2.1);add(car,BOX,dark,1.95,.27,.75,.03,.09,.26);add(car,BOX,paint,-.75,-1.135,1.8,6.9,1.93,.05);}
 let props=[];
 function dress(){for(const g of props){g.traverse(m=>{if(m.geometry?.type==='TubeGeometry')m.geometry.dispose()});scene.remove(g)}
   props=ev.map(e=>{const g=new T.Group();things[e.k](g,e);pad(g,0,e.h);if(e.len)pad(g,e.len*V,e.h);g.position.z=e.z;scene.add(g);return g})}
